@@ -1,20 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import NicknameEntry from '../views/NicknameEntry.vue';
-import RoomSelector from '../views/RoomSelector.vue';
-import ChatRoom from '../views/ChatRoom.vue';
+import MyGroupsList from '../MyGroupsList.vue';
+import ChatRoom from '../ChatRoom.vue';
 
 const routes = [
-  /*
   {
-    path: '/',
-    name: 'NicknameEntry',
-    component: NicknameEntry,
+    path: '/main',
+    name: 'Main',
+    component: MyGroupsList,
   },
-  {
-    path: '/select-room',
-    name: 'RoomSelector',
-    component: RoomSelector,
-  },*/
   {
     path: '/chat/:roomId',
     name: 'ChatRoom',
