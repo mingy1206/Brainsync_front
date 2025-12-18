@@ -13,8 +13,7 @@
     <main class="main-content">
       <div class="page-header">
         <h1 class="page-title">내 채팅방 목록</h1>
-        <!-- TODO(create): 팀 생성 기능 연결 -->
-        <button class="create-team-btn" @click="handleCreateTeam">
+        <button class="create-team-btn" @click="openCreateModal">
           + 팀 생성
         </button>
       </div>
@@ -78,6 +77,51 @@
         </section>
       </div>
     </main>
+
+    <!-- 팀 생성 모달 -->
+    <div v-if="showCreateModal" class="modal-overlay" @click.self="closeCreateModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>새 채팅방 만들기</h2>
+          <button class="modal-close-btn" @click="closeCreateModal">&times;</button>
+        </div>
+        <form @submit.prevent="handleCreateTeam" class="create-form">
+          <div class="form-group">
+            <label for="roomName">채팅방 이름</label>
+            <input
+              id="roomName"
+              v-model="newRoom.name"
+              type="text"
+              placeholder="예: AI 스터디 그룹"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="startTime">시작 시간</label>
+            <input
+              id="startTime"
+              v-model="newRoom.startChattingTime"
+              type="datetime-local"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="timeLimit">제한 시간</label>
+            <select id="timeLimit" v-model="newRoom.timeLimit" required>
+              <option value="TEN_MIN">10분</option>
+              <option value="THIRTY_MIN">30분</option>
+              <option value="SIXTY_MIN">60분</option>
+            </select>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="cancel-btn" @click="closeCreateModal">취소</button>
+            <button type="submit" class="submit-btn" :disabled="creating">
+              {{ creating ? '생성 중...' : '생성하기' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -86,7 +130,7 @@ import { ref, computed, onMounted } from 'vue';
 import GroupCard from './GroupCard.vue';
 
 // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
-const TEMP_JWT_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaWF0IjoxNzY1NTE0MTEyLCJleHAiOjE3NjU1MTc3MTJ9.wzrj5ya9fRD9lGcoFoE28vOsyTt7FeuAFVa6R8KP6ao';
+const TEMP_JWT_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaWF0IjoxNzY2MDMyNTIyLCJleHAiOjE3NjYwMzYxMjJ9.OHGJuCTOoGU6dccDRJNzMZLYeCEr5nBEhDytSPFMfUI';
 
 // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
 const USER_ID = 1;
@@ -98,6 +142,15 @@ const API_BASE_URL = 'http://localhost:8080'; // 필요에 따라 수정
 const groups = ref([]);
 const loading = ref(false);
 const error = ref(null);
+
+// 팀 생성 모달 상태
+const showCreateModal = ref(false);
+const creating = ref(false);
+const newRoom = ref({
+  name: '',
+  startChattingTime: '',
+  timeLimit: 'SIXTY_MIN',
+});
 
 // stateType 별 그룹 필터링
 const waitingGroups = computed(() =>
@@ -146,11 +199,75 @@ async function fetchGroups() {
 }
 
 /**
- * 팀 생성 버튼 클릭 핸들러
+ * 모달 열기
  */
-function handleCreateTeam() {
-  // TODO(create): 팀 생성 기능 연결
-  console.log('팀 생성 버튼 클릭됨');
+function openCreateModal() {
+  showCreateModal.value = true;
+  // 폼 초기화
+  newRoom.value = {
+    name: '',
+    startChattingTime: '',
+    timeLimit: 'SIXTY_MIN',
+  };
+}
+
+/**
+ * 모달 닫기
+ */
+function closeCreateModal() {
+  showCreateModal.value = false;
+}
+
+/**
+ * 팀 생성 API 호출
+ */
+async function handleCreateTeam() {
+  if (!newRoom.value.name || !newRoom.value.startChattingTime) {
+    alert('모든 필드를 입력해주세요.');
+    return;
+  }
+
+  creating.value = true;
+
+  try {
+    // datetime-local 값을 ISO 형식으로 변환 (초 추가)
+    const startTime = newRoom.value.startChattingTime + ':00';
+
+    const requestBody = {
+      name: newRoom.value.name,
+      startChattingTime: startTime,
+      timeLimit: newRoom.value.timeLimit,
+      // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
+      userId: USER_ID,
+    };
+
+    // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
+    const response = await fetch(`${API_BASE_URL}/group`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${TEMP_JWT_TOKEN}`,
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const result = await response.json();
+    console.log('채팅방 생성 성공:', result);
+
+    alert('채팅방이 생성되었습니다!');
+    closeCreateModal();
+    // 목록 새로고침
+    fetchGroups();
+  } catch (err) {
+    console.error('채팅방 생성 실패:', err);
+    alert('채팅방 생성에 실패했습니다.');
+  } finally {
+    creating.value = false;
+  }
 }
 
 // 컴포넌트 마운트 시 그룹 목록 조회
@@ -284,5 +401,130 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1.5rem;
+}
+
+/* 모달 스타일 */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: white;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 480px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--color-heading, #333);
+}
+
+.modal-close-btn {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: var(--color-text, #666);
+  line-height: 1;
+}
+
+.modal-close-btn:hover {
+  color: var(--color-heading, #333);
+}
+
+.create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.form-group label {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-heading, #333);
+}
+
+.form-group input,
+.form-group select {
+  padding: 0.75rem;
+  border: 1px solid var(--color-border, #e0e0e0);
+  border-radius: 8px;
+  font-size: 1rem;
+  transition: border-color 0.2s ease;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  outline: none;
+  border-color: var(--color-primary, #42b883);
+}
+
+.form-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.cancel-btn {
+  flex: 1;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border, #e0e0e0);
+  border-radius: 8px;
+  background: white;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.cancel-btn:hover {
+  background: var(--color-background-soft, #f5f5f5);
+}
+
+.submit-btn {
+  flex: 1;
+  padding: 0.75rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--color-primary, #42b883);
+  color: white;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.submit-btn:hover:not(:disabled) {
+  background: var(--color-primary-dark, #3aa876);
+}
+
+.submit-btn:disabled {
+  background: var(--color-border, #ccc);
+  cursor: not-allowed;
 }
 </style>
