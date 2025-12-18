@@ -13,9 +13,14 @@
     <main class="main-content">
       <div class="page-header">
         <h1 class="page-title">내 채팅방 목록</h1>
-        <button class="create-team-btn" @click="openCreateModal">
-          + 팀 생성
-        </button>
+        <div class="header-actions">
+          <button class="join-team-btn" @click="openJoinModal">
+            팀 참가
+          </button>
+          <button class="create-team-btn" @click="openCreateModal">
+            + 팀 생성
+          </button>
+        </div>
       </div>
 
       <!-- 로딩 상태 -->
@@ -122,6 +127,34 @@
         </form>
       </div>
     </div>
+
+    <!-- 팀 참가 모달 -->
+    <div v-if="showJoinModal" class="modal-overlay" @click.self="closeJoinModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>채팅방 참가하기</h2>
+          <button class="modal-close-btn" @click="closeJoinModal">&times;</button>
+        </div>
+        <form @submit.prevent="handleJoinTeam" class="create-form">
+          <div class="form-group">
+            <label for="entryCode">입장 코드</label>
+            <input
+              id="entryCode"
+              v-model="joinCode"
+              type="text"
+              placeholder="예: ABC12345"
+              required
+            />
+          </div>
+          <div class="form-actions">
+            <button type="button" class="cancel-btn" @click="closeJoinModal">취소</button>
+            <button type="submit" class="submit-btn" :disabled="joining">
+              {{ joining ? '참가 중...' : '참가하기' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -151,6 +184,11 @@ const newRoom = ref({
   startChattingTime: '',
   timeLimit: 'SIXTY_MIN',
 });
+
+// 팀 참가 모달 상태
+const showJoinModal = ref(false);
+const joining = ref(false);
+const joinCode = ref('');
 
 // stateType 별 그룹 필터링
 const waitingGroups = computed(() =>
@@ -270,6 +308,80 @@ async function handleCreateTeam() {
   }
 }
 
+/**
+ * 팀 참가 모달 열기
+ */
+function openJoinModal() {
+  showJoinModal.value = true;
+  joinCode.value = '';
+}
+
+/**
+ * 팀 참가 모달 닫기
+ */
+function closeJoinModal() {
+  showJoinModal.value = false;
+}
+
+/**
+ * 팀 참가 API 호출
+ */
+async function handleJoinTeam() {
+  if (!joinCode.value.trim()) {
+    alert('입장 코드를 입력해주세요.');
+    return;
+  }
+
+  joining.value = true;
+
+  try {
+    const requestBody = {
+      entryCode: joinCode.value.trim(),
+      // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
+      userId: USER_ID,
+    };
+
+    // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
+    const response = await fetch(`${API_BASE_URL}/group/join`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${TEMP_JWT_TOKEN}`,
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+      // 이미 참여중인 경우 (409 Conflict)
+      if (response.status === 409) {
+        alert('이미 참여중인 채팅방입니다.');
+        return;
+      }
+      
+      // 초대코드가 유효하지 않은 경우 (404 Not Found)
+      if (response.status === 404) {
+        alert('유효하지 않은 초대코드입니다.');
+        return;
+      }
+      
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const result = await response.json();
+    console.log('채팅방 참가 성공:', result);
+
+    alert('채팅방에 참가했습니다!');
+    closeJoinModal();
+    // 목록 새로고침
+    fetchGroups();
+  } catch (err) {
+    console.error('채팅방 참가 실패:', err);
+    alert('채팅방 참가에 실패했습니다.');
+  } finally {
+    joining.value = false;
+  }
+}
+
 // 컴포넌트 마운트 시 그룹 목록 조회
 onMounted(() => {
   fetchGroups();
@@ -331,6 +443,28 @@ onMounted(() => {
   font-weight: 600;
   color: var(--color-heading, #333);
   margin: 0;
+}
+
+.header-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.join-team-btn {
+  background: white;
+  color: var(--color-primary, #42b883);
+  border: 2px solid var(--color-primary, #42b883);
+  border-radius: 8px;
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.join-team-btn:hover {
+  background: var(--color-primary, #42b883);
+  color: white;
 }
 
 .create-team-btn {
