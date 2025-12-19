@@ -17,3 +17,8 @@ export async function logout() {
   localStorage.removeItem('accessToken');
   localStorage.removeItem('refreshToken');
 }
+
+export async function me() {
+  const response = await api.get('/api/user/me');
+  return response.data.data;
+}

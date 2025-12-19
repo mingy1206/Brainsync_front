@@ -1,5 +1,5 @@
 <template>
-  <div class="group-card">
+  <div class="group-card" @click="goToChatRoom">
     <h3 class="group-name">{{ group.name }}</h3>
     <div class="card-info-row">
       <p class="group-time">
@@ -9,19 +9,27 @@
       <div class="entry-code-section">
         <span class="label">코드:</span>
         <code class="entry-code">{{ group.entryCode }}</code>
-        <button class="copy-btn" @click="copyEntryCode">복사</button>
+        <button class="copy-btn" @click.stop="copyEntryCode">복사</button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { useRouter } from 'vue-router';
+
 const props = defineProps({
   group: {
     type: Object,
     required: true,
   },
 });
+
+const router = useRouter();
+
+function goToChatRoom() {
+  router.push({ name: 'ChatRoom', params: { roomId: props.group.id } });
+}
 
 /**
  * 날짜를 "YYYY-MM-DD HH:mm" 포맷으로 변환
@@ -60,6 +68,7 @@ async function copyEntryCode() {
   border-radius: 12px;
   padding: 1.25rem;
   transition: box-shadow 0.2s ease, transform 0.2s ease;
+  cursor: pointer;
 }
 
 .group-card:hover {
