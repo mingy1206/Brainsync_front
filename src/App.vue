@@ -1,9 +1,9 @@
 <script setup>
-import MyGroupsList from './components/MyGroupsList.vue'
+// App now uses the router-view; individual pages are rendered via routes.
 </script>
 
 <template>
-  <MyGroupsList />
+  <router-view />
 </template>
 
 <style scoped>
