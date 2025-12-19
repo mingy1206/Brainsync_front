@@ -3,10 +3,16 @@
     <!-- 상단 메뉴바 (임시 박스) -->
     <header class="temp-menu-bar">
       <div class="logo">BrainSync</div>
-      <nav class="temp-nav">
-        <!-- TODO: 실제 메뉴바 컴포넌트로 교체 예정 -->
-        <span class="temp-menu-placeholder">메뉴바 (임시)</span>
-      </nav>
+
+      <div class="header-right">
+        
+        <!-- 로그아웃 버튼을 오른쪽에 추가 -->
+        <div class="header-actions">
+          <button class="logout-btn" @click="handleLogout">로그아웃</button>
+        </div>
+        <!-- 유저의 name 추가 -->
+        <div class="temp-menu-placeholder">환영합니다, {{ userName }}님!</div>
+      </div>
     </header>
 
     <!-- 메인 컨텐츠 영역 -->
@@ -159,14 +165,33 @@
 </template>
 
 <script setup>
+import api from '../api/axios';
 import { ref, computed, onMounted } from 'vue';
 import GroupCard from './GroupCard.vue';
+import { logout } from '../api/auth'; 
 
 // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
 const TEMP_JWT_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaWF0IjoxNzY2MDMyNTIyLCJleHAiOjE3NjYwMzYxMjJ9.OHGJuCTOoGU6dccDRJNzMZLYeCEr5nBEhDytSPFMfUI';
 
 // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
-const USER_ID = 1;
+// const USER_ID = 1; // 임시 하드코딩
+const USER_ID = localStorage.getItem('userId');
+
+const userName = ref('사용자');
+
+onMounted(async () => {
+  try {
+    const response = await api.get('/users/me', {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('token')}`,
+      },
+    });
+    userName.value = response.data.name; // 백엔드에서 내려주는 필드명에 맞게 수정
+  } catch (err) {
+    console.error('사용자 정보 불러오기 실패:', err);
+  }
+});
+
 
 // API 베이스 URL
 const API_BASE_URL = 'http://localhost:8080'; // 필요에 따라 수정
@@ -190,6 +215,18 @@ const showJoinModal = ref(false);
 const joining = ref(false);
 const joinCode = ref('');
 
+// 로그아웃 함수
+async function handleLogout() {
+  try {
+    await logout();
+    alert('로그아웃 완료');
+    window.location.href = '/login'; // 로그인 페이지로 이동
+  } catch (err) {
+    alert('로그아웃 실패');
+  }
+}
+
+
 // stateType 별 그룹 필터링
 const waitingGroups = computed(() =>
   groups.value.filter((g) => g.stateType === 'WAITING')
@@ -211,23 +248,14 @@ async function fetchGroups() {
   error.value = null;
 
   try {
-    // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
-    // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
-    const response = await fetch(`${API_BASE_URL}/group/${USER_ID}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${TEMP_JWT_TOKEN}`,
-      },
-    });
+    // 로그인 시 저장해둔 userId를 localStorage에서 가져오기
+    const userId = localStorage.getItem('userId');
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
+    // Axios로 그룹 목록 조회 (Authorization 헤더는 인터셉터가 자동 추가)
+    const response = await api.get(`/group/${userId}`);
 
-    const result = await response.json();
-    // API 응답이 { data: [...], isSuccess: true } 형태
-    groups.value = result.data || [];
+    // API 응답이 { data: [...], isSuccess: true } 형태라고 가정
+    groups.value = response.data.data || [];
   } catch (err) {
     console.error('그룹 목록 조회 실패:', err);
     error.value = '채팅방 목록을 불러오는 데 실패했습니다.';
@@ -235,6 +263,7 @@ async function fetchGroups() {
     loading.value = false;
   }
 }
+
 
 /**
  * 모달 열기
@@ -271,30 +300,20 @@ async function handleCreateTeam() {
     // datetime-local 값을 ISO 형식으로 변환 (초 추가)
     const startTime = newRoom.value.startChattingTime + ':00';
 
+    // 로그인 시 저장된 userId 사용
+    const userId = localStorage.getItem('userId');
+
     const requestBody = {
       name: newRoom.value.name,
       startChattingTime: startTime,
       timeLimit: newRoom.value.timeLimit,
-      // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
-      userId: USER_ID,
+      userId,
     };
 
-    // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
-    const response = await fetch(`${API_BASE_URL}/group`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${TEMP_JWT_TOKEN}`,
-      },
-      body: JSON.stringify(requestBody),
-    });
+    // Axios로 POST 요청 (Authorization 헤더는 인터셉터가 자동 추가)
+    const response = await api.post('/group', requestBody);
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const result = await response.json();
-    console.log('채팅방 생성 성공:', result);
+    console.log('채팅방 생성 성공:', response.data);
 
     alert('채팅방이 생성되었습니다!');
     closeCreateModal();
@@ -307,6 +326,7 @@ async function handleCreateTeam() {
     creating.value = false;
   }
 }
+
 
 /**
  * 팀 참가 모달 열기
@@ -335,52 +355,40 @@ async function handleJoinTeam() {
   joining.value = true;
 
   try {
+    const userId = localStorage.getItem('userId'); // 로그인 시 저장된 userId 사용
     const requestBody = {
       entryCode: joinCode.value.trim(),
-      // TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
-      userId: USER_ID,
+      userId,
     };
 
-    // TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
-    const response = await fetch(`${API_BASE_URL}/group/join`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${TEMP_JWT_TOKEN}`,
-      },
-      body: JSON.stringify(requestBody),
-    });
+    // Axios로 POST 요청 (Authorization 헤더는 인터셉터가 자동 추가)
+    const response = await api.post('/group/join', requestBody);
 
-    if (!response.ok) {
-      // 이미 참여중인 경우 (409 Conflict)
-      if (response.status === 409) {
-        alert('이미 참여중인 채팅방입니다.');
-        return;
-      }
-      
-      // 초대코드가 유효하지 않은 경우 (404 Not Found)
-      if (response.status === 404) {
-        alert('유효하지 않은 초대코드입니다.');
-        return;
-      }
-      
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const result = await response.json();
-    console.log('채팅방 참가 성공:', result);
+    console.log('채팅방 참가 성공:', response.data);
 
     alert('채팅방에 참가했습니다!');
     closeJoinModal();
     // 목록 새로고침
     fetchGroups();
   } catch (err) {
+    // Axios 에러 객체에서 상태 코드 확인
+    if (err.response) {
+      if (err.response.status === 409) {
+        alert('이미 참여중인 채팅방입니다.');
+        return;
+      }
+      if (err.response.status === 404) {
+        alert('유효하지 않은 초대코드입니다.');
+        return;
+      }
+    }
     console.error('채팅방 참가 실패:', err);
     alert('채팅방 참가에 실패했습니다.');
   } finally {
     joining.value = false;
   }
 }
+
 
 // 컴포넌트 마운트 시 그룹 목록 조회
 onMounted(() => {
@@ -389,6 +397,22 @@ onMounted(() => {
 </script>
 
 <style scoped>
+
+/* 로그아웃 버튼 스타일 */
+.logout-btn {
+  padding: 0.5rem 1rem;
+  background: #f44336;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.logout-btn:hover {
+  background: #d32f2f;
+}
+
+
 .my-groups-page {
   min-height: 100vh;
   background: var(--color-background, #ffffff);
@@ -404,15 +428,16 @@ onMounted(() => {
   border-bottom: 1px solid var(--color-border, #e0e0e0);
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .logo {
   font-size: 1.5rem;
   font-weight: 700;
   color: var(--color-primary, #42b883);
-}
-
-.temp-nav {
-  display: flex;
-  align-items: center;
 }
 
 .temp-menu-placeholder {
@@ -421,6 +446,13 @@ onMounted(() => {
   border-radius: 6px;
   color: var(--color-text, #666);
   font-size: 0.9rem;
+}
+
+/* 메인 컨텐츠 */
+
+.temp-nav {
+  display: flex;
+  align-items: center;
 }
 
 /* 메인 컨텐츠 */
