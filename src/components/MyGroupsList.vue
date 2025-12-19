@@ -181,12 +181,8 @@ const userName = ref('사용자');
 
 onMounted(async () => {
   try {
-    const response = await api.get('/users/me', {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
-      },
-    });
-    userName.value = response.data.name; // 백엔드에서 내려주는 필드명에 맞게 수정
+    const response = await api.get('/api/user/me');
+    userName.value = response.data.data.name; // ApiResponse<UserResponse> 형태
   } catch (err) {
     console.error('사용자 정보 불러오기 실패:', err);
   }
@@ -248,11 +244,9 @@ async function fetchGroups() {
   error.value = null;
 
   try {
-    // 로그인 시 저장해둔 userId를 localStorage에서 가져오기
-    const userId = localStorage.getItem('userId');
-
     // Axios로 그룹 목록 조회 (Authorization 헤더는 인터셉터가 자동 추가)
-    const response = await api.get(`/group/${userId}`);
+    // userId는 서버에서 토큰으로부터 추출
+    const response = await api.get('/group');
 
     // API 응답이 { data: [...], isSuccess: true } 형태라고 가정
     groups.value = response.data.data || [];
