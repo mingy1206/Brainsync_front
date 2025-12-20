@@ -107,7 +107,16 @@
               required
             />
           </div>
-<div class="form-group">
+          <div class="form-group">
+            <label for="startTime">시작 시간</label>
+            <input
+              id="startTime"
+              v-model="newRoom.startChattingTime"
+              type="datetime-local"
+              required
+            />
+          </div>
+          <div class="form-group">
             <label for="timeLimit">제한 시간</label>
             <select id="timeLimit" v-model="newRoom.timeLimit" required>
               <option value="ONE_MIN">1분</option>
@@ -198,6 +207,7 @@ const showCreateModal = ref(false);
 const creating = ref(false);
 const newRoom = ref({
   name: '',
+  startChattingTime: '',
   timeLimit: 'TEN_MIN',
 });
 
@@ -262,6 +272,7 @@ function openCreateModal() {
   // 폼 초기화
   newRoom.value = {
     name: '',
+    startChattingTime: '',
     timeLimit: 'TEN_MIN',
   };
 }
@@ -287,6 +298,7 @@ async function handleCreateTeam() {
   try {
     const requestBody = {
       name: newRoom.value.name,
+      startChattingTime: newRoom.value.startChattingTime,
       timeLimit: newRoom.value.timeLimit,
     };
 
