@@ -13,9 +13,14 @@ export async function register(name, email, password) {
 }
 
 export async function logout() {
-  await api.post('/api/user/logout');
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
+  try {
+    await api.post('/api/user/logout');
+  } catch (error) {
+    console.error("Logout API call failed, but clearing tokens anyway.", error);
+  } finally {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+  }
 }
 
 export async function me() {

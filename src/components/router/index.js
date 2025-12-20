@@ -6,7 +6,7 @@ import RegisterPage from '../RegisterPage.vue';
 
 
 const routes = [
-  { path: '/', redirect: '/main' },
+  { path: '/', redirect: '/login' },
   {
     path: '/main',
     name: 'Main',
