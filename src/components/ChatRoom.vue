@@ -60,6 +60,7 @@ import { reactive, onMounted, ref, nextTick, onBeforeUnmount, computed } from 'v
 import { useRoute, useRouter, onBeforeRouteUpdate } from 'vue-router';
 import SockJS from 'sockjs-client';
 import Stomp from 'stompjs';
+import { me } from '../api/auth.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -98,15 +99,10 @@ const initializeRoom = async (roomId) => {
     clearInterval(state.timer.intervalId);
   }
 
-  const savedName = localStorage.getItem('nickname');
-  if (!savedName) {
-    alert('닉네임이 설정되지 않았습니다. 메인 페이지로 이동합니다.');
-    router.push('/');
-    return;
-  }
-  state.nickname = savedName;
-
   try {
+    const user = await me();
+    state.nickname = user.name;
+
     const response = await api.get(`/group/room/${roomId}`);
     const roomDetails = response.data.data;
 
@@ -129,7 +125,7 @@ const initializeRoom = async (roomId) => {
     connect();
     startTimer();
   } catch (error) {
-    console.error('채팅방 정보를 불러오는 데 실패했습니다:', error);
+    console.error('채팅방 정보를 불러오거나 사용자 정보를 가져오는 데 실패했습니다:', error);
     const errorMessage = error.response?.data?.message || '채팅방 정보를 불러오는 데 실패했습니다.';
     alert(errorMessage);
     router.push('/');
