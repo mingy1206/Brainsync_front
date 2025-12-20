@@ -16,6 +16,21 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// --- Token Refresh Logic with Race Condition Prevention ---
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach(prom => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
 // Response interceptor for token refresh
 api.interceptors.response.use(
   (response) => response,
@@ -23,29 +38,47 @@ api.interceptors.response.use(
     const originalRequest = error.config;
     const refreshToken = localStorage.getItem('refreshToken');
 
-    // Check if the error is 403, a refresh token exists, and it's not a retry
-    if (error.response.status === 403 && refreshToken && !originalRequest._retry) {
-      originalRequest._retry = true; // Mark as retried
-
-      try {
-        const response = await axios.post(`${API_BASE_URL}/api/user/refresh`, { refreshToken });
-        const { accessToken, refreshToken: newRefreshToken } = response.data.data;
-
-        localStorage.setItem('accessToken', accessToken);
-        localStorage.setItem('refreshToken', newRefreshToken);
-
-        // Update the header of the original request and retry
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-        return api(originalRequest);
-
-      } catch (refreshError) {
-        console.error('Unable to refresh token:', refreshError);
-        // If refresh fails, log the user out
-        alert('세션이 만료되었습니다. 다시 로그인해주세요.');
-        await logout(); // This should clear tokens
-        window.location.href = '/login'; // Force redirect
-        return Promise.reject(refreshError);
+    // Check if the error is 403 and it's not a retry
+    if (error.response.status === 403 && !originalRequest._retry) {
+      if (isRefreshing) {
+        return new Promise(function(resolve, reject) {
+          failedQueue.push({resolve, reject});
+        }).then(token => {
+          originalRequest.headers['Authorization'] = 'Bearer ' + token;
+          return api(originalRequest);
+        }).catch(err => {
+          return Promise.reject(err);
+        });
       }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      return new Promise(function (resolve, reject) {
+        axios.post(`${API_BASE_URL}/api/user/refresh`, { refreshToken })
+          .then(response => {
+            const { accessToken, refreshToken: newRefreshToken } = response.data.data;
+
+            localStorage.setItem('accessToken', accessToken);
+            localStorage.setItem('refreshToken', newRefreshToken);
+
+            originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+            processQueue(null, accessToken);
+            resolve(api(originalRequest));
+          })
+          .catch((refreshError) => {
+            console.error('Unable to refresh token:', refreshError);
+            processQueue(refreshError, null);
+            alert('세션이 만료되었습니다. 다시 로그인해주세요.');
+            logout().finally(() => {
+               window.location.href = '/login'; // Force redirect
+            });
+            reject(refreshError);
+          })
+          .finally(() => {
+            isRefreshing = false;
+          });
+      });
     }
 
     // For other errors, just reject
