@@ -169,20 +169,18 @@ onBeforeUnmount(() => {
 });
 
 const startTimer = () => {
-  state.timer.intervalId = setInterval(async () => {
+  state.timer.intervalId = setInterval(() => {
     state.timer.elapsedSeconds++;
     if (state.timer.elapsedSeconds >= state.timer.durationSeconds) {
       clearInterval(state.timer.intervalId);
+
+      // AI 요약 API를 백그라운드에서 호출 (fire-and-forget)
+      api.post(`/api/chat-summary/${state.roomId}`).catch(error => {
+          console.error('백그라운드 AI 요약 생성에 실패했습니다:', error);
+      });
       
-      try {
-        await api.post(`/api/chat-summary/${state.roomId}`);
-        alert('채팅이 종료되어 AI 요약본을 생성합니다.');
-      } catch (error) {
-        console.error('AI 요약 생성에 실패했습니다:', error);
-        alert('AI 요약 생성에 실패했습니다.');
-      }
-      
-      router.go(-1);
+      alert('채팅 시간이 종료되었습니다. 요약본이 생성됩니다.');
+      router.go(-1); // 즉시 이전 페이지로 이동
     }
   }, 1000);
 };

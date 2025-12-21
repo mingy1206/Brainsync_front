@@ -34,6 +34,7 @@ function handleCardClick() {
   if (props.group.stateType === 'DONE') {
     if (!props.group.productId) {
       alert('아직 AI 요약이 생성되지 않았거나, 생성에 실패했습니다.');
+      location.reload();
       return;
     }
     router.push({ name: 'Summary', params: { roomId: props.group.id } });
