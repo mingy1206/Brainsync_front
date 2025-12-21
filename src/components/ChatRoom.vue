@@ -122,6 +122,16 @@ const initializeRoom = async (roomId) => {
     }
 
     state.timer.durationSeconds = remainingSeconds;
+
+    // 대화 기록 불러오기
+    const historyResponse = await api.get(`/api/chat/${roomId}/history`);
+    state.messages = historyResponse.data.data.map(msg => ({
+      author: msg.sender,
+      text: msg.message,
+      type: msg.type
+    }));
+    scrollToBottom(); // 기록 로드 후 스크롤
+
     connect();
     startTimer();
   } catch (error) {
