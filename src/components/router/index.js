@@ -3,6 +3,7 @@ import MyGroupsList from '../MyGroupsList.vue';
 import ChatRoom from '../ChatRoom.vue';
 import LoginPage from '../loginPage.vue';
 import RegisterPage from '../RegisterPage.vue';
+import SummaryView from '../SummaryView.vue';
 
 
 const routes = [
@@ -17,6 +18,12 @@ const routes = [
     path: '/chat/:roomId',
     name: 'ChatRoom',
     component: ChatRoom,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/summary/:roomId',
+    name: 'Summary',
+    component: SummaryView,
     meta: { requiresAuth: true },
   },
   { path: '/login', component: LoginPage },

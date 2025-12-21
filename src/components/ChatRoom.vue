@@ -159,11 +159,19 @@ onBeforeUnmount(() => {
 });
 
 const startTimer = () => {
-  state.timer.intervalId = setInterval(() => {
+  state.timer.intervalId = setInterval(async () => {
     state.timer.elapsedSeconds++;
     if (state.timer.elapsedSeconds >= state.timer.durationSeconds) {
       clearInterval(state.timer.intervalId);
-      alert('시간이 종료되었습니다.');
+      
+      try {
+        await api.post(`/api/chat-summary/${state.roomId}`);
+        alert('채팅이 종료되어 AI 요약본을 생성합니다.');
+      } catch (error) {
+        console.error('AI 요약 생성에 실패했습니다:', error);
+        alert('AI 요약 생성에 실패했습니다.');
+      }
+      
       router.go(-1);
     }
   }, 1000);
@@ -202,6 +210,11 @@ const sendMessage = () => {
     };
     stompClient.send("/pub/chat/message", {}, JSON.stringify(chatMessage));
     state.newMessage = '';
+
+    // 아이디어 모드였다면, 메시지 전송 후 일반 모드로 복귀
+    if (state.isIdeaMode) {
+      state.isIdeaMode = false;
+    }
   }
 };
 
@@ -341,6 +354,7 @@ const scrollToBottom = () => {
   font-weight: 600;
   font-size: 1.1rem;
   margin: 0; /* h2의 기본 마진 제거 */
+  color: #343a40;
 }
 .back-button { 
   background-color: #e74c3c; 
@@ -428,7 +442,11 @@ const scrollToBottom = () => {
   border: none;
   border-top-right-radius: 8px;
 }
-.remote .message { border-top-left-radius: 8px; background-color: white;}
+.remote .message { 
+  border-top-left-radius: 8px; 
+  background-color: white;
+  color: #333; /* 상대방 글씨가 안보여서 추가 */
+}
 
 .owner .message-type-idea {
   background: #8a48a3; /* var(--color-idea) 대체 */
