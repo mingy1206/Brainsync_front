@@ -55,8 +55,9 @@
 </template>
 
 <script setup>
+import api from '../api/axios';
 import { reactive, onMounted, ref, nextTick, onBeforeUnmount, computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, onBeforeRouteUpdate } from 'vue-router';
 import SockJS from 'sockjs-client';
 import Stomp from 'stompjs';
 
@@ -67,12 +68,12 @@ const router = useRouter();
 const state = reactive({
   nickname: '',
   roomId: '',
-  messages: [],       
+  messages: [],
   newMessage: '',
   isIdeaMode: false,
   timer: {
     intervalId: null,
-    durationSeconds: 60, // 1분 (테스트용)
+    durationSeconds: 0,
     elapsedSeconds: 0,
   }
 });
@@ -80,7 +81,6 @@ const state = reactive({
 let stompClient = null;
 const messagesContainer = ref(null);
 
-// 타이머 표시 형식 (MM:SS)
 const timerDisplay = computed(() => {
   const totalSeconds = state.timer.durationSeconds - state.timer.elapsedSeconds;
   const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
@@ -88,77 +88,107 @@ const timerDisplay = computed(() => {
   return `${minutes}:${seconds}`;
 });
 
+const initializeRoom = async (roomId) => {
+  // 상태 초기화
+  state.roomId = roomId;
+  state.messages = [];
+  state.timer.elapsedSeconds = 0;
+  state.timer.durationSeconds = 0;
+  if (state.timer.intervalId) {
+    clearInterval(state.timer.intervalId);
+  }
 
-// 1. 초기화
-onMounted(() => {
   const savedName = localStorage.getItem('nickname');
   if (!savedName) {
     alert('닉네임이 설정되지 않았습니다. 메인 페이지로 이동합니다.');
     router.push('/');
     return;
   }
-  
   state.nickname = savedName;
-  state.roomId = route.params.roomId;
 
-  if (!state.roomId) {
-    alert('채팅방 정보가 없습니다. 메인 페이지로 이동합니다.');
+  try {
+    const response = await api.get(`/group/room/${roomId}`);
+    const roomDetails = response.data.data;
+
+    console.log("Raw end time from server:", roomDetails.endChattingTime);
+    const endChattingTime = new Date(roomDetails.endChattingTime);
+    console.log("Parsed end time (Date object):", endChattingTime);
+    const now = new Date();
+    console.log("Current browser time (Date object):", now);
+
+    const remainingSeconds = Math.round((endChattingTime.getTime() - now.getTime()) / 1000);
+    console.log("Calculated remaining seconds:", remainingSeconds);
+
+    if (remainingSeconds <= 0) {
+      alert('이미 종료된 채팅방입니다.');
+      router.push('/');
+      return;
+    }
+
+    state.timer.durationSeconds = remainingSeconds;
+    connect();
+    startTimer();
+  } catch (error) {
+    console.error('채팅방 정보를 불러오는 데 실패했습니다:', error);
+    const errorMessage = error.response?.data?.message || '채팅방 정보를 불러오는 데 실패했습니다.';
+    alert(errorMessage);
     router.push('/');
-    return;
   }
+};
 
-  connect();
-  startTimer();
-});
-
-// 컴포넌트 파괴 전 소켓 및 타이머 정리
-onBeforeUnmount(() => {
+const cleanup = () => {
   if (stompClient) {
     stompClient.disconnect();
+    stompClient = null;
   }
   if (state.timer.intervalId) {
     clearInterval(state.timer.intervalId);
+    state.timer.intervalId = null;
+  }
+};
+
+onMounted(() => {
+  initializeRoom(route.params.roomId);
+});
+
+onBeforeRouteUpdate(async (to, from) => {
+  if (to.params.roomId !== from.params.roomId) {
+    cleanup();
+    await initializeRoom(to.params.roomId);
   }
 });
 
-// 타이머 시작
+onBeforeUnmount(() => {
+  cleanup();
+});
+
 const startTimer = () => {
   state.timer.intervalId = setInterval(() => {
     state.timer.elapsedSeconds++;
-
     if (state.timer.elapsedSeconds >= state.timer.durationSeconds) {
       clearInterval(state.timer.intervalId);
       alert('시간이 종료되었습니다.');
-      router.go(-1); // 이전 페이지로 이동
+      router.go(-1);
     }
   }, 1000);
 };
 
-
-// 2. 소켓 연결
 const connect = () => {
   const socket = new SockJS('http://localhost:8080/ws-stomp');
   stompClient = Stomp.over(socket);
 
   stompClient.connect({}, (frame) => {
     console.log('Connected: ' + frame);
-
-    // 구독
     stompClient.subscribe(`/sub/chat/room/${state.roomId}`, (message) => {
       const receivedMsg = JSON.parse(message.body);
-      
       state.messages.push({
         author: receivedMsg.sender,
         text: receivedMsg.message,
         type: receivedMsg.type || 'text'
       });
-      
       scrollToBottom();
     });
-
-    // 입장 메시지 전송
     sendSystemMessage('ENTER');
-
   }, (error) => {
     console.error('Connection error:', error);
     alert('서버 연결에 실패했습니다. 이전 페이지로 돌아갑니다.');
@@ -166,7 +196,6 @@ const connect = () => {
   });
 };
 
-// 3. 메시지 전송
 const sendMessage = () => {
   if (state.newMessage.trim() !== '' && stompClient) {
     const chatMessage = {
@@ -175,19 +204,14 @@ const sendMessage = () => {
       message: state.newMessage,
       type: state.isIdeaMode ? 'idea' : 'text'
     };
-    
     stompClient.send("/pub/chat/message", {}, JSON.stringify(chatMessage));
-    state.newMessage = ''; 
+    state.newMessage = '';
   }
 };
 
-// 시스템 메시지 전송 (입장/퇴장)
 const sendSystemMessage = (type) => {
   if (stompClient) {
-    const message = type === 'ENTER' 
-      ? `${state.nickname}님이 입장하셨습니다.`
-      : `${state.nickname}님이 퇴장하셨습니다.`;
-
+    const message = type === 'ENTER' ? `${state.nickname}님이 입장하셨습니다.` : `${state.nickname}님이 퇴장하셨습니다.`;
     stompClient.send("/pub/chat/message", {}, JSON.stringify({
       roomId: state.roomId,
       sender: state.nickname,
@@ -197,10 +221,7 @@ const sendSystemMessage = (type) => {
   }
 };
 
-
-// 4. UI 헬퍼 함수들
 const getMessageSenderClass = (msg) => {
-  // 시스템 메시지는 sender가 없으므로 예외 처리
   if (msg.type === 'ENTER' || msg.type === 'LEAVE') return 'system';
   return msg.author === state.nickname ? 'owner' : 'remote';
 };
@@ -210,20 +231,14 @@ const toggleIdeaMode = () => {
 };
 
 const goBack = () => {
-  // 타이머 정리
-  if (state.timer.intervalId) {
-    clearInterval(state.timer.intervalId);
-  }
-
   if (stompClient) {
     sendSystemMessage('LEAVE');
-    
-    // 메시지 전송 후 잠시 대기 ثم 연결 종료
     setTimeout(() => {
-      stompClient.disconnect();
+      cleanup();
       router.push('/');
-    }, 100); 
+    }, 100);
   } else {
+    cleanup();
     router.push('/');
   }
 };

@@ -1,12 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import MyGroupsList from '../MyGroupsList.vue';
 import ChatRoom from '../ChatRoom.vue';
-import LoginPage from '../loginPage.vue';
+import LoginPage from '../LoginPage.vue';
 import RegisterPage from '../RegisterPage.vue';
+import MyPage from '../MyPage.vue';
+import EditProfile from '../EditProfile.vue';
 
 
 const routes = [
-  { path: '/', redirect: '/main' },
+  { path: '/', redirect: '/login' },
   {
     path: '/main',
     name: 'Main',
@@ -21,6 +23,8 @@ const routes = [
   },
   { path: '/login', component: LoginPage },
   { path: '/register', component: RegisterPage },
+  { path: '/mypage', component: MyPage, meta: { requiresAuth: true } },
+  { path: '/mypage/edit', component: EditProfile, meta: { requiresAuth: true } },
 ];
 
 const router = createRouter({

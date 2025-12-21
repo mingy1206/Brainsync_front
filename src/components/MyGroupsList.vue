@@ -2,7 +2,7 @@
   <div class="my-groups-page">
     <!-- 상단 메뉴바 (임시 박스) -->
     <header class="temp-menu-bar">
-      <div class="logo">BrainSync</div>
+      <div class="logo" @click="goToMain">BrainSync</div>
 
       <div class="header-right">
         
@@ -11,7 +11,7 @@
           <button class="logout-btn" @click="handleLogout">로그아웃</button>
         </div>
         <!-- 유저의 name 추가 -->
-        <div class="temp-menu-placeholder">환영합니다, {{ userName }}님!</div>
+        <div class="temp-menu-placeholder" @click="goToMyPage">환영합니다, {{ userName }}님!</div>
       </div>
     </header>
 
@@ -107,18 +107,11 @@
               required
             />
           </div>
-          <div class="form-group">
-            <label for="startTime">시작 시간</label>
-            <input
-              id="startTime"
-              v-model="newRoom.startChattingTime"
-              type="datetime-local"
-              required
-            />
-          </div>
-          <div class="form-group">
+<div class="form-group">
             <label for="timeLimit">제한 시간</label>
             <select id="timeLimit" v-model="newRoom.timeLimit" required>
+              <option value="ONE_MIN">1분</option>
+              <option value="THREE_MIN">3분</option>
               <option value="TEN_MIN">10분</option>
               <option value="THIRTY_MIN">30분</option>
               <option value="SIXTY_MIN">60분</option>
@@ -167,27 +160,30 @@
 <script setup>
 import api from '../api/axios';
 import { ref, computed, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import GroupCard from './GroupCard.vue';
-import { logout } from '../api/auth'; 
+import { logout, me } from '../api/auth';
 
-// TODO(auth): 임시 JWT 헤더 제거 후 실제 로그인 연동
-const TEMP_JWT_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiaWF0IjoxNzY2MDMyNTIyLCJleHAiOjE3NjYwMzYxMjJ9.OHGJuCTOoGU6dccDRJNzMZLYeCEr5nBEhDytSPFMfUI';
 
-// TODO(userId): userId=1 하드코딩 제거 후 실제 사용자 ID 사용
-// const USER_ID = 1; // 임시 하드코딩
-const USER_ID = localStorage.getItem('userId');
-
+const router = useRouter();
 const userName = ref('사용자');
 
 onMounted(async () => {
   try {
-    const response = await api.get('/api/user/me');
-    userName.value = response.data.data.name; // ApiResponse<UserResponse> 형태
+    const user = await me();
+    userName.value = user.name;
+    
+    // 사용자 정보 로드 성공 후 그룹 목록 조회
+    await fetchGroups();
+
   } catch (err) {
-    console.error('사용자 정보 불러오기 실패:', err);
+    console.error('인증 실패 또는 사용자 정보 불러오기 실패:', err);
+    // 여기서 로그인 페이지로 리디렉션하거나, 에러 메시지를 표시할 수 있습니다.
+    // 예를 들어, 토큰이 만료되었거나 유효하지 않은 경우입니다.
+    alert('인증이 만료되었습니다. 다시 로그인해주세요.');
+    router.push('/login');
   }
 });
-
 
 // API 베이스 URL
 const API_BASE_URL = 'http://localhost:8080'; // 필요에 따라 수정
@@ -202,8 +198,7 @@ const showCreateModal = ref(false);
 const creating = ref(false);
 const newRoom = ref({
   name: '',
-  startChattingTime: '',
-  timeLimit: 'SIXTY_MIN',
+  timeLimit: 'TEN_MIN',
 });
 
 // 팀 참가 모달 상태
@@ -216,10 +211,20 @@ async function handleLogout() {
   try {
     await logout();
     alert('로그아웃 완료');
-    window.location.href = '/login'; // 로그인 페이지로 이동
+    router.push('/login'); // 로그인 페이지로 이동
   } catch (err) {
     alert('로그아웃 실패');
   }
+}
+
+// 마이페이지로 이동 함수
+function goToMyPage() {
+  router.push('/mypage');
+}
+
+// 메인 페이지로 이동 함수
+function goToMain() {
+  router.push('/main');
 }
 
 
@@ -267,8 +272,7 @@ function openCreateModal() {
   // 폼 초기화
   newRoom.value = {
     name: '',
-    startChattingTime: '',
-    timeLimit: 'SIXTY_MIN',
+    timeLimit: 'TEN_MIN',
   };
 }
 
@@ -283,25 +287,17 @@ function closeCreateModal() {
  * 팀 생성 API 호출
  */
 async function handleCreateTeam() {
-  if (!newRoom.value.name || !newRoom.value.startChattingTime) {
-    alert('모든 필드를 입력해주세요.');
+  if (!newRoom.value.name) {
+    alert('채팅방 이름을 입력해주세요.');
     return;
   }
 
   creating.value = true;
 
   try {
-    // datetime-local 값을 ISO 형식으로 변환 (초 추가)
-    const startTime = newRoom.value.startChattingTime + ':00';
-
-    // 로그인 시 저장된 userId 사용
-    const userId = localStorage.getItem('userId');
-
     const requestBody = {
       name: newRoom.value.name,
-      startChattingTime: startTime,
       timeLimit: newRoom.value.timeLimit,
-      userId,
     };
 
     // Axios로 POST 요청 (Authorization 헤더는 인터셉터가 자동 추가)
@@ -349,10 +345,8 @@ async function handleJoinTeam() {
   joining.value = true;
 
   try {
-    const userId = localStorage.getItem('userId'); // 로그인 시 저장된 userId 사용
     const requestBody = {
       entryCode: joinCode.value.trim(),
-      userId,
     };
 
     // Axios로 POST 요청 (Authorization 헤더는 인터셉터가 자동 추가)
@@ -382,12 +376,6 @@ async function handleJoinTeam() {
     joining.value = false;
   }
 }
-
-
-// 컴포넌트 마운트 시 그룹 목록 조회
-onMounted(() => {
-  fetchGroups();
-});
 </script>
 
 <style scoped>
@@ -432,6 +420,7 @@ onMounted(() => {
   font-size: 1.5rem;
   font-weight: 700;
   color: var(--color-primary, #42b883);
+  cursor: pointer;
 }
 
 .temp-menu-placeholder {
@@ -440,6 +429,7 @@ onMounted(() => {
   border-radius: 6px;
   color: var(--color-text, #666);
   font-size: 0.9rem;
+  cursor: pointer;
 }
 
 /* 메인 컨텐츠 */
