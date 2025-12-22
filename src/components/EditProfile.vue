@@ -10,7 +10,7 @@
           <button class="logout-btn" @click="handleLogout">로그아웃</button>
         </div>
         <!-- 유저의 name 추가 -->
-        <div class="temp-menu-placeholder">환영합니다, {{ name }}님!</div>
+        <div class="temp-menu-placeholder">환영합니다, {{ originalName }}님!</div>
       </div>
     </header>
 
@@ -25,7 +25,7 @@
           <label for="name">이름</label>
           <input
             id="name"
-            v-model="name"
+            v-model="editName"
             type="text"
             placeholder="이름을 입력하세요"
             required
@@ -48,17 +48,19 @@ import api from '../api/axios';
 import { useRouter } from 'vue-router';
 import { logout } from '../api/auth';
 
-const name = ref('');
+const originalName = ref(''); // 헤더 표시용 (변경 전 이름)
+const editName = ref('');     // 입력 폼용
 const updating = ref(false);
 const router = useRouter();
 
 onMounted(async () => {
-  const response = await api.get('/api/user/me');;
-  name.value = response.data.data.name;
+  const response = await api.get('/api/user/me');
+  originalName.value = response.data.data.name;
+  editName.value = response.data.data.name;
 });
 
 async function updateProfile() {
-  if (!name.value.trim()) {
+  if (!editName.value.trim()) {
     alert('이름을 입력해주세요.');
     return;
   }
@@ -66,7 +68,7 @@ async function updateProfile() {
   updating.value = true;
 
   try {
-    await api.post('/api/user/update', { name: name.value.trim() });
+    await api.post('/api/user/update', { name: editName.value.trim() });
     alert('회원정보가 수정되었습니다.');
     router.push('/mypage');
   } catch (err) {
