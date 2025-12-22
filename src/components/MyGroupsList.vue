@@ -93,6 +93,16 @@
           </div>
 
           <div class="form-group">
+            <label for="startTime">시작 시간</label>
+            <input
+              id="startTime"
+              v-model="newRoom.startChattingTime"
+              type="datetime-local"
+              required
+            />
+          </div>
+
+          <div class="form-group">
             <label for="timeLimit">제한 시간</label>
             <select id="timeLimit" v-model="newRoom.timeLimit" required>
               <option value="ONE_MIN">1분</option>
@@ -263,15 +273,21 @@ async function handleCreateTeam() {
     return;
   }
 
+  if (!newRoom.value.startChattingTime) {
+    alert('시작 시간을 입력해주세요.');
+    return;
+  }
+
   creating.value = true;
 
   try {
-    // 서버가 startChattingTime을 받을 수도/안 받을 수도 있어서
-    // 값이 있으면 넣고, 없으면 제외(안전)
+    // datetime-local 값을 ISO 형식으로 변환 (초 추가)
+    const startTime = newRoom.value.startChattingTime + ':00';
+
     const requestBody = {
       name: newRoom.value.name,
       timeLimit: newRoom.value.timeLimit,
-      ...(newRoom.value.startChattingTime ? { startChattingTime: newRoom.value.startChattingTime } : {}),
+      startChattingTime: startTime,
     };
 
     const response = await api.post('/group', requestBody);
