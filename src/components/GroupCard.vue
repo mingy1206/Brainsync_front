@@ -1,15 +1,23 @@
 <template>
-  <div class="group-card" @click="goToChatRoom">
+  <div class="group-card" @click="handleCardClick">
     <h3 class="group-name">{{ group.name }}</h3>
+
     <div class="card-info-row">
       <p class="group-time">
         <span class="label">시작:</span>
         {{ formatDate(group.startChattingTime) }}
       </p>
-      <div class="entry-code-section">
+
+      <!-- 진행중/대기: 초대코드 + 복사 -->
+      <div v-if="group.stateType !== 'DONE'" class="entry-code-section">
         <span class="label">코드:</span>
         <code class="entry-code">{{ group.entryCode }}</code>
         <button class="copy-btn" @click.stop="copyEntryCode">복사</button>
+      </div>
+
+      <!-- 종료(DONE): 요약 보기 버튼 -->
+      <div v-else class="summary-action-section">
+        <button class="summary-btn" @click.stop="handleCardClick">요약보기</button>
       </div>
     </div>
   </div>
@@ -27,8 +35,18 @@ const props = defineProps({
 
 const router = useRouter();
 
-function goToChatRoom() {
-  router.push({ name: 'ChatRoom', params: { roomId: props.group.id } });
+function handleCardClick() {
+  // DONE이면 요약 페이지로, 아니면 채팅방으로
+  if (props.group.stateType === 'DONE') {
+    // 백엔드/응답 필드가 productId(요약 생성 여부)로 내려오는 전제
+    if (!props.group.productId) {
+      alert('아직 AI 요약이 생성되지 않았거나, 생성에 실패했습니다.');
+      return;
+    }
+    router.push({ name: 'Summary', params: { roomId: props.group.id } });
+  } else {
+    router.push({ name: 'ChatRoom', params: { roomId: props.group.id } });
+  }
 }
 
 /**
@@ -134,5 +152,20 @@ async function copyEntryCode() {
 
 .copy-btn:hover {
   background: var(--color-primary-dark, #3aa876);
+}
+
+.summary-btn {
+  background: #6c757d;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.summary-btn:hover {
+  background: #5a6268;
 }
 </style>

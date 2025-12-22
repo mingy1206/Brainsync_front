@@ -5,6 +5,7 @@ import LoginPage from '../LoginPage.vue';
 import RegisterPage from '../RegisterPage.vue';
 import MyPage from '../MyPage.vue';
 import EditProfile from '../EditProfile.vue';
+import SummaryView from '../SummaryView.vue';
 
 
 const routes = [
@@ -19,6 +20,12 @@ const routes = [
     path: '/chat/:roomId',
     name: 'ChatRoom',
     component: ChatRoom,
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/summary/:roomId',
+    name: 'Summary',
+    component: SummaryView,
     meta: { requiresAuth: true },
   },
   { path: '/login', component: LoginPage },

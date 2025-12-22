@@ -1,17 +1,16 @@
 <template>
   <div class="my-groups-page">
-    <!-- 상단 메뉴바 (임시 박스) -->
+    <!-- 상단 메뉴바 -->
     <header class="temp-menu-bar">
       <div class="logo" @click="goToMain">BrainSync</div>
 
       <div class="header-right">
-        
-        <!-- 로그아웃 버튼을 오른쪽에 추가 -->
         <div class="header-actions">
           <button class="logout-btn" @click="handleLogout">로그아웃</button>
         </div>
-        <!-- 유저의 name 추가 -->
-        <div class="temp-menu-placeholder" @click="goToMyPage">환영합니다, {{ userName }}님!</div>
+        <div class="temp-menu-placeholder" @click="goToMyPage">
+          환영합니다, {{ userName }}님!
+        </div>
       </div>
     </header>
 
@@ -20,12 +19,8 @@
       <div class="page-header">
         <h1 class="page-title">내 채팅방 목록</h1>
         <div class="header-actions">
-          <button class="join-team-btn" @click="openJoinModal">
-            팀 참가
-          </button>
-          <button class="create-team-btn" @click="openCreateModal">
-            + 팀 생성
-          </button>
+          <button class="join-team-btn" @click="openJoinModal">팀 참가</button>
+          <button class="create-team-btn" @click="openCreateModal">+ 팀 생성</button>
         </div>
       </div>
 
@@ -49,11 +44,7 @@
             진행 중인 채팅방이 없습니다.
           </div>
           <div v-else class="group-grid">
-            <GroupCard
-              v-for="group in progressGroups"
-              :key="group.id"
-              :group="group"
-            />
+            <GroupCard v-for="group in progressGroups" :key="group.id" :group="group" />
           </div>
         </section>
 
@@ -64,11 +55,7 @@
             대기 중인 채팅방이 없습니다.
           </div>
           <div v-else class="group-grid">
-            <GroupCard
-              v-for="group in waitingGroups"
-              :key="group.id"
-              :group="group"
-            />
+            <GroupCard v-for="group in waitingGroups" :key="group.id" :group="group" />
           </div>
         </section>
 
@@ -79,11 +66,7 @@
             완료된 채팅방이 없습니다.
           </div>
           <div v-else class="group-grid">
-            <GroupCard
-              v-for="group in doneGroups"
-              :key="group.id"
-              :group="group"
-            />
+            <GroupCard v-for="group in doneGroups" :key="group.id" :group="group" />
           </div>
         </section>
       </div>
@@ -96,6 +79,7 @@
           <h2>새 채팅방 만들기</h2>
           <button class="modal-close-btn" @click="closeCreateModal">&times;</button>
         </div>
+
         <form @submit.prevent="handleCreateTeam" class="create-form">
           <div class="form-group">
             <label for="roomName">채팅방 이름</label>
@@ -107,7 +91,8 @@
               required
             />
           </div>
-<div class="form-group">
+
+          <div class="form-group">
             <label for="timeLimit">제한 시간</label>
             <select id="timeLimit" v-model="newRoom.timeLimit" required>
               <option value="ONE_MIN">1분</option>
@@ -117,6 +102,7 @@
               <option value="SIXTY_MIN">60분</option>
             </select>
           </div>
+
           <div class="form-actions">
             <button type="button" class="cancel-btn" @click="closeCreateModal">취소</button>
             <button type="submit" class="submit-btn" :disabled="creating">
@@ -134,6 +120,7 @@
           <h2>채팅방 참가하기</h2>
           <button class="modal-close-btn" @click="closeJoinModal">&times;</button>
         </div>
+
         <form @submit.prevent="handleJoinTeam" class="create-form">
           <div class="form-group">
             <label for="entryCode">입장 코드</label>
@@ -145,6 +132,7 @@
               required
             />
           </div>
+
           <div class="form-actions">
             <button type="button" class="cancel-btn" @click="closeJoinModal">취소</button>
             <button type="submit" class="submit-btn" :disabled="joining">
@@ -164,29 +152,8 @@ import { useRouter } from 'vue-router';
 import GroupCard from './GroupCard.vue';
 import { logout, me } from '../api/auth';
 
-
 const router = useRouter();
 const userName = ref('사용자');
-
-onMounted(async () => {
-  try {
-    const user = await me();
-    userName.value = user.name;
-    
-    // 사용자 정보 로드 성공 후 그룹 목록 조회
-    await fetchGroups();
-
-  } catch (err) {
-    console.error('인증 실패 또는 사용자 정보 불러오기 실패:', err);
-    // 여기서 로그인 페이지로 리디렉션하거나, 에러 메시지를 표시할 수 있습니다.
-    // 예를 들어, 토큰이 만료되었거나 유효하지 않은 경우입니다.
-    alert('인증이 만료되었습니다. 다시 로그인해주세요.');
-    router.push('/login');
-  }
-});
-
-// API 베이스 URL
-const API_BASE_URL = 'http://localhost:8080'; // 필요에 따라 수정
 
 // 상태 관리
 const groups = ref([]);
@@ -196,8 +163,12 @@ const error = ref(null);
 // 팀 생성 모달 상태
 const showCreateModal = ref(false);
 const creating = ref(false);
+
+// startChattingTime은 header쪽 변경분에서 추가된 것으로 보임(서버가 받을 수도/안 받을 수도 있어)
+// UI는 현재 없으므로 기본값 '' 유지
 const newRoom = ref({
   name: '',
+  startChattingTime: '',
   timeLimit: 'TEN_MIN',
 });
 
@@ -206,40 +177,24 @@ const showJoinModal = ref(false);
 const joining = ref(false);
 const joinCode = ref('');
 
-// 로그아웃 함수
-async function handleLogout() {
+onMounted(async () => {
   try {
-    await logout();
-    alert('로그아웃 완료');
-    router.push('/login'); // 로그인 페이지로 이동
+    const user = await me();
+    userName.value = user.name;
+
+    // 사용자 정보 로드 성공 후 그룹 목록 조회
+    await fetchGroups();
   } catch (err) {
-    alert('로그아웃 실패');
+    console.error('인증 실패 또는 사용자 정보 불러오기 실패:', err);
+    alert('인증이 만료되었습니다. 다시 로그인해주세요.');
+    router.push('/login');
   }
-}
-
-// 마이페이지로 이동 함수
-function goToMyPage() {
-  router.push('/mypage');
-}
-
-// 메인 페이지로 이동 함수
-function goToMain() {
-  router.push('/main');
-}
-
+});
 
 // stateType 별 그룹 필터링
-const waitingGroups = computed(() =>
-  groups.value.filter((g) => g.stateType === 'WAITING')
-);
-
-const progressGroups = computed(() =>
-  groups.value.filter((g) => g.stateType === 'PROGRESS')
-);
-
-const doneGroups = computed(() =>
-  groups.value.filter((g) => g.stateType === 'DONE')
-);
+const waitingGroups = computed(() => groups.value.filter((g) => g.stateType === 'WAITING'));
+const progressGroups = computed(() => groups.value.filter((g) => g.stateType === 'PROGRESS'));
+const doneGroups = computed(() => groups.value.filter((g) => g.stateType === 'DONE'));
 
 /**
  * 그룹 목록 API 호출
@@ -249,11 +204,7 @@ async function fetchGroups() {
   error.value = null;
 
   try {
-    // Axios로 그룹 목록 조회 (Authorization 헤더는 인터셉터가 자동 추가)
-    // userId는 서버에서 토큰으로부터 추출
     const response = await api.get('/group');
-
-    // API 응답이 { data: [...], isSuccess: true } 형태라고 가정
     groups.value = response.data.data || [];
   } catch (err) {
     console.error('그룹 목록 조회 실패:', err);
@@ -263,15 +214,35 @@ async function fetchGroups() {
   }
 }
 
+// 로그아웃 함수
+async function handleLogout() {
+  try {
+    await logout();
+    alert('로그아웃 완료');
+    router.push('/login');
+  } catch (err) {
+    alert('로그아웃 실패');
+  }
+}
+
+// 마이페이지로 이동
+function goToMyPage() {
+  router.push('/mypage');
+}
+
+// 메인 페이지로 이동
+function goToMain() {
+  router.push('/main');
+}
 
 /**
  * 모달 열기
  */
 function openCreateModal() {
   showCreateModal.value = true;
-  // 폼 초기화
   newRoom.value = {
     name: '',
+    startChattingTime: '',
     timeLimit: 'TEN_MIN',
   };
 }
@@ -295,19 +266,19 @@ async function handleCreateTeam() {
   creating.value = true;
 
   try {
+    // 서버가 startChattingTime을 받을 수도/안 받을 수도 있어서
+    // 값이 있으면 넣고, 없으면 제외(안전)
     const requestBody = {
       name: newRoom.value.name,
       timeLimit: newRoom.value.timeLimit,
+      ...(newRoom.value.startChattingTime ? { startChattingTime: newRoom.value.startChattingTime } : {}),
     };
 
-    // Axios로 POST 요청 (Authorization 헤더는 인터셉터가 자동 추가)
     const response = await api.post('/group', requestBody);
 
     console.log('채팅방 생성 성공:', response.data);
-
     alert('채팅방이 생성되었습니다!');
     closeCreateModal();
-    // 목록 새로고침
     fetchGroups();
   } catch (err) {
     console.error('채팅방 생성 실패:', err);
@@ -316,7 +287,6 @@ async function handleCreateTeam() {
     creating.value = false;
   }
 }
-
 
 /**
  * 팀 참가 모달 열기
@@ -349,17 +319,13 @@ async function handleJoinTeam() {
       entryCode: joinCode.value.trim(),
     };
 
-    // Axios로 POST 요청 (Authorization 헤더는 인터셉터가 자동 추가)
     const response = await api.post('/group/join', requestBody);
 
     console.log('채팅방 참가 성공:', response.data);
-
     alert('채팅방에 참가했습니다!');
     closeJoinModal();
-    // 목록 새로고침
     fetchGroups();
   } catch (err) {
-    // Axios 에러 객체에서 상태 코드 확인
     if (err.response) {
       if (err.response.status === 409) {
         alert('이미 참여중인 채팅방입니다.');
@@ -379,7 +345,6 @@ async function handleJoinTeam() {
 </script>
 
 <style scoped>
-
 /* 로그아웃 버튼 스타일 */
 .logout-btn {
   padding: 0.5rem 1rem;
@@ -393,7 +358,6 @@ async function handleJoinTeam() {
 .logout-btn:hover {
   background: #d32f2f;
 }
-
 
 .my-groups-page {
   min-height: 100vh;
@@ -430,13 +394,6 @@ async function handleJoinTeam() {
   color: var(--color-text, #666);
   font-size: 0.9rem;
   cursor: pointer;
-}
-
-/* 메인 컨텐츠 */
-
-.temp-nav {
-  display: flex;
-  align-items: center;
 }
 
 /* 메인 컨텐츠 */
