@@ -41,6 +41,7 @@ function handleCardClick() {
     // 백엔드/응답 필드가 productId(요약 생성 여부)로 내려오는 전제
     if (!props.group.productId) {
       alert('아직 AI 요약이 생성되지 않았거나, 생성에 실패했습니다.');
+      location.reload();
       return;
     }
     router.push({ name: 'Summary', params: { roomId: props.group.id } });

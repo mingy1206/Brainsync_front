@@ -63,8 +63,8 @@ onMounted(async () => {
   try {
     const summaryId = await pollForSummaryId();
     if (!summaryId) {
-      error.value = '생성된 요약본이 없거나, 생성에 너무 오랜 시간이 걸립니다.';
-      loading.value = false;
+      alert('생성된 요약본이 없거나, 생성에 너무 오랜 시간이 걸립니다.');
+      location.reload();
       return;
     }
     const summaryResponse = await api.get(`/api/chat-summary/${summaryId}`);

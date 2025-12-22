@@ -3,7 +3,7 @@
     <div class="chat-container">
       <div class="chat-header">
         <div class="header-left">
-          <h2>채팅방 #{{ state.roomId }}</h2>
+          <h2>{{ state.roomName }} #{{ state.entryCode }}</h2>
           <div class="timer">⏰ {{ timerDisplay }}</div>
         </div>
         <button @click="goBack" class="back-button">나가기</button>
@@ -67,6 +67,8 @@ const router = useRouter();
 const state = reactive({
   nickname: '',
   roomId: '',
+  roomName: '',
+  entryCode: '',
   messages: [],
   newMessage: '',
   isIdeaMode: false,
@@ -142,6 +144,10 @@ const initializeRoom = async (roomId) => {
     const response = await api.get(`/group/room/${roomId}`);
     const roomDetails = response.data.data;
 
+    // 백엔드 응답 필드를 기반으로 state 업데이트
+    state.roomName = roomDetails.roomName;
+    state.entryCode = roomDetails.entryCode;
+
     const endChattingTime = new Date(roomDetails.endChattingTime);
     const now = new Date();
     const remainingSeconds = Math.round((endChattingTime.getTime() - now.getTime()) / 1000);
@@ -194,22 +200,21 @@ onBeforeUnmount(() => {
 });
 
 const startTimer = () => {
-  state.timer.intervalId = setInterval(async () => {
+  state.timer.intervalId = setInterval(() => {
     state.timer.elapsedSeconds++;
 
     if (state.timer.elapsedSeconds >= state.timer.durationSeconds) {
       clearInterval(state.timer.intervalId);
       state.timer.intervalId = null;
 
-      // 채팅 종료 시 AI 요약 생성 시도(있으면 실행, 실패해도 종료는 진행)
-      try {
-        await api.post(`/api/chat-summary/${state.roomId}`);
-        alert('채팅이 종료되어 AI 요약본을 생성합니다.');
-      } catch (error) {
-        console.error('AI 요약 생성에 실패했습니다:', error);
-        alert('AI 요약 생성에 실패했습니다.');
-      }
+      // 채팅 종료 시 AI 요약 생성 (fire and forget)
+      api.post(`/api/chat-summary/${state.roomId}`)
+        .then(() => console.log(`[ChatRoom ${state.roomId}] AI summary generation started.`))
+        .catch(error => console.error(`[ChatRoom ${state.roomId}] AI summary generation failed.`, error));
 
+      alert('채팅이 종료되었습니다. AI가 요약하는 동안 잠시만 기다려주세요...');
+      
+      // 이전 페이지로 이동
       router.go(-1);
     }
   }, 1000);
