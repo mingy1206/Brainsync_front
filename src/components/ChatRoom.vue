@@ -3,7 +3,7 @@
     <div class="chat-container">
       <div class="chat-header">
         <div class="header-left">
-          <h2>채팅방 #{{ state.roomId }}</h2>
+          <h2>{{ state.roomName }} #{{ state.entryCode }}</h2>
           <div class="timer">⏰ {{ timerDisplay }}</div>
         </div>
         <button @click="goBack" class="back-button">나가기</button>
@@ -67,6 +67,8 @@ const router = useRouter();
 const state = reactive({
   nickname: '',
   roomId: '',
+  roomName: '',
+  entryCode: '',
   messages: [],
   newMessage: '',
   isIdeaMode: false,
@@ -142,6 +144,10 @@ const initializeRoom = async (roomId) => {
     const response = await api.get(`/group/room/${roomId}`);
     const roomDetails = response.data.data;
 
+    // 백엔드 응답 필드를 기반으로 state 업데이트
+    state.roomName = roomDetails.roomName;
+    state.entryCode = roomDetails.entryCode;
+
     const endChattingTime = new Date(roomDetails.endChattingTime);
     const now = new Date();
     const remainingSeconds = Math.round((endChattingTime.getTime() - now.getTime()) / 1000);
@@ -194,7 +200,7 @@ onBeforeUnmount(() => {
 });
 
 const startTimer = () => {
-  state.timer.intervalId = setInterval(async () => {
+  state.timer.intervalId = setInterval(() => {
     state.timer.elapsedSeconds++;
 
     if (state.timer.elapsedSeconds >= state.timer.durationSeconds) {
