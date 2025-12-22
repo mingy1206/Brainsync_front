@@ -98,6 +98,7 @@
               id="startTime"
               v-model="newRoom.startChattingTime"
               type="datetime-local"
+              :min="minDateTime"
               required
             />
           </div>
@@ -157,13 +158,23 @@
 
 <script setup>
 import api from '../api/axios';
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import GroupCard from './GroupCard.vue';
 import { logout, me } from '../api/auth';
 
 const router = useRouter();
 const userName = ref('사용자');
+
+const minDateTime = computed(() => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = (now.getMonth() + 1).toString().padStart(2, '0');
+  const day = now.getDate().toString().padStart(2, '0');
+  const hours = now.getHours().toString().padStart(2, '0');
+  const minutes = (now.getMinutes() + 1).toString().padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+});
 
 // 상태 관리
 const groups = ref([]);
@@ -187,6 +198,8 @@ const showJoinModal = ref(false);
 const joining = ref(false);
 const joinCode = ref('');
 
+let intervalId = null;
+
 onMounted(async () => {
   try {
     const user = await me();
@@ -194,10 +207,20 @@ onMounted(async () => {
 
     // 사용자 정보 로드 성공 후 그룹 목록 조회
     await fetchGroups();
+
+    // 10초마다 그룹 목록 새로고침
+    intervalId = setInterval(() => fetchGroups(false), 10000);
   } catch (err) {
     console.error('인증 실패 또는 사용자 정보 불러오기 실패:', err);
+    if (intervalId) clearInterval(intervalId); // 에러 발생 시 인터벌 정리
     alert('인증이 만료되었습니다. 다시 로그인해주세요.');
     router.push('/login');
+  }
+});
+
+onUnmounted(() => {
+  if (intervalId) {
+    clearInterval(intervalId);
   }
 });
 
@@ -208,9 +231,12 @@ const doneGroups = computed(() => groups.value.filter((g) => g.stateType === 'DO
 
 /**
  * 그룹 목록 API 호출
+ * @param {boolean} showLoading 로딩 상태를 표시할지 여부
  */
-async function fetchGroups() {
-  loading.value = true;
+async function fetchGroups(showLoading = true) {
+  if (showLoading) {
+    loading.value = true;
+  }
   error.value = null;
 
   try {
@@ -218,9 +244,14 @@ async function fetchGroups() {
     groups.value = response.data.data || [];
   } catch (err) {
     console.error('그룹 목록 조회 실패:', err);
-    error.value = '채팅방 목록을 불러오는 데 실패했습니다.';
+    // 백그라운드 새로고침 시에는 에러 메시지를 표시하지 않을 수 있습니다.
+    if (showLoading) {
+      error.value = '채팅방 목록을 불러오는 데 실패했습니다.';
+    }
   } finally {
-    loading.value = false;
+    if (showLoading) {
+      loading.value = false;
+    }
   }
 }
 
@@ -252,7 +283,7 @@ function openCreateModal() {
   showCreateModal.value = true;
   newRoom.value = {
     name: '',
-    startChattingTime: '',
+    startChattingTime: minDateTime.value,
     timeLimit: 'TEN_MIN',
   };
 }
