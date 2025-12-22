@@ -1,17 +1,22 @@
 <template>
   <div class="group-card" @click="handleCardClick">
     <h3 class="group-name">{{ group.name }}</h3>
+
     <div class="card-info-row">
       <p class="group-time">
         <span class="label">시작:</span>
         {{ formatDate(group.startChattingTime) }}
       </p>
+
+      <!-- 진행중/대기: 초대코드 + 복사 -->
       <div v-if="group.stateType !== 'DONE'" class="entry-code-section">
         <span class="label">코드:</span>
         <code class="entry-code">{{ group.entryCode }}</code>
         <button class="copy-btn" @click.stop="copyEntryCode">복사</button>
       </div>
-       <div v-else class="summary-action-section">
+
+      <!-- 종료(DONE): 요약 보기 버튼 -->
+      <div v-else class="summary-action-section">
         <button class="summary-btn" @click.stop="handleCardClick">요약보기</button>
       </div>
     </div>
@@ -31,7 +36,9 @@ const props = defineProps({
 const router = useRouter();
 
 function handleCardClick() {
+  // DONE이면 요약 페이지로, 아니면 채팅방으로
   if (props.group.stateType === 'DONE') {
+    // 백엔드/응답 필드가 productId(요약 생성 여부)로 내려오는 전제
     if (!props.group.productId) {
       alert('아직 AI 요약이 생성되지 않았거나, 생성에 실패했습니다.');
       return;
@@ -159,7 +166,6 @@ async function copyEntryCode() {
 }
 
 .summary-btn:hover {
-    background: #5a6268;
+  background: #5a6268;
 }
-
 </style>

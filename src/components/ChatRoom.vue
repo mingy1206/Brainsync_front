@@ -8,7 +8,7 @@
         </div>
         <button @click="goBack" class="back-button">나가기</button>
       </div>
-      
+
       <div class="chat-messages" ref="messagesContainer">
         <template v-for="(msg, index) in state.messages" :key="index">
           <!-- 시스템 메시지 (입장/퇴장) -->
@@ -21,7 +21,7 @@
           <!-- 일반 메시지 -->
           <div v-else class="message-wrapper" :class="getMessageSenderClass(msg)">
             <div v-if="getMessageSenderClass(msg) === 'remote'" class="avatar-circle">
-              {{ msg.author.substring(0,1) }}
+              {{ msg.author.substring(0, 1) }}
             </div>
 
             <div class="message-content">
@@ -38,7 +38,7 @@
 
       <div class="chat-input-wrapper" :class="{ 'idea-mode': state.isIdeaMode }">
         <div class="chat-input">
-          <button @click="toggleIdeaMode" class="idea-button" :class="{'active': state.isIdeaMode}">💡</button>
+          <button @click="toggleIdeaMode" class="idea-button" :class="{ active: state.isIdeaMode }">💡</button>
           <textarea
             v-model="state.newMessage"
             @keydown.enter.prevent="sendMessage"
@@ -50,13 +50,12 @@
         </div>
       </div>
     </div>
-
   </div>
 </template>
 
 <script setup>
 import api from '../api/axios';
-import { reactive, onMounted, ref, nextTick, onBeforeUnmount, computed } from 'vue';
+import { reactive, onMounted, ref, nextTick, computed, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter, onBeforeRouteUpdate } from 'vue-router';
 import SockJS from 'sockjs-client';
 import Stomp from 'stompjs';
@@ -65,7 +64,6 @@ import { me } from '../api/auth.js';
 const route = useRoute();
 const router = useRouter();
 
-// 상태 관리
 const state = reactive({
   nickname: '',
   roomId: '',
@@ -76,7 +74,7 @@ const state = reactive({
     intervalId: null,
     durationSeconds: 0,
     elapsedSeconds: 0,
-  }
+  },
 });
 
 let stompClient = null;
@@ -84,36 +82,69 @@ const messagesContainer = ref(null);
 
 const timerDisplay = computed(() => {
   const totalSeconds = state.timer.durationSeconds - state.timer.elapsedSeconds;
-  const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
-  const seconds = (totalSeconds % 60).toString().padStart(2, '0');
+  const safeSeconds = Math.max(totalSeconds, 0);
+  const minutes = Math.floor(safeSeconds / 60).toString().padStart(2, '0');
+  const seconds = (safeSeconds % 60).toString().padStart(2, '0');
   return `${minutes}:${seconds}`;
 });
+
+const cleanup = () => {
+  if (stompClient) {
+    try {
+      stompClient.disconnect();
+    } catch (e) {
+      // ignore
+    }
+    stompClient = null;
+  }
+  if (state.timer.intervalId) {
+    clearInterval(state.timer.intervalId);
+    state.timer.intervalId = null;
+  }
+};
+
+const scrollToBottom = () => {
+  nextTick(() => {
+    if (messagesContainer.value) {
+      messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
+    }
+  });
+};
 
 const initializeRoom = async (roomId) => {
   // 상태 초기화
   state.roomId = roomId;
   state.messages = [];
+  state.newMessage = '';
+  state.isIdeaMode = false;
   state.timer.elapsedSeconds = 0;
   state.timer.durationSeconds = 0;
-  if (state.timer.intervalId) {
-    clearInterval(state.timer.intervalId);
-  }
+
+  // 이전 리소스 정리(타이머/소켓)
+  cleanup();
 
   try {
-    const user = await me();
-    state.nickname = user.name;
+    // 1) 닉네임: API(me) 우선, 실패 시 localStorage fallback
+    try {
+      const user = await me();
+      state.nickname = user.name;
+    } catch {
+      const savedName = localStorage.getItem('nickname');
+      if (!savedName) {
+        alert('닉네임이 설정되지 않았습니다. 메인 페이지로 이동합니다.');
+        router.push('/');
+        return;
+      }
+      state.nickname = savedName;
+    }
 
+    // 2) 채팅방 정보 조회 (종료시간 계산)
     const response = await api.get(`/group/room/${roomId}`);
     const roomDetails = response.data.data;
 
-    console.log("Raw end time from server:", roomDetails.endChattingTime);
     const endChattingTime = new Date(roomDetails.endChattingTime);
-    console.log("Parsed end time (Date object):", endChattingTime);
     const now = new Date();
-    console.log("Current browser time (Date object):", now);
-
     const remainingSeconds = Math.round((endChattingTime.getTime() - now.getTime()) / 1000);
-    console.log("Calculated remaining seconds:", remainingSeconds);
 
     if (remainingSeconds <= 0) {
       alert('이미 종료된 채팅방입니다.');
@@ -123,33 +154,28 @@ const initializeRoom = async (roomId) => {
 
     state.timer.durationSeconds = remainingSeconds;
 
-    // 대화 기록 불러오기
-    const historyResponse = await api.get(`/api/chat/${roomId}/history`);
-    state.messages = historyResponse.data.data.map(msg => ({
-      author: msg.sender,
-      text: msg.message,
-      type: msg.type
-    }));
-    scrollToBottom(); // 기록 로드 후 스크롤
+    // 3) 히스토리 로딩
+    try {
+      const historyResponse = await api.get(`/api/chat/${roomId}/history`);
+      state.messages = historyResponse.data.data.map((msg) => ({
+        author: msg.sender,
+        text: msg.message,
+        type: msg.type,
+      }));
+      scrollToBottom();
+    } catch (e) {
+      // 히스토리 API가 없어도 실시간 채팅은 가능하게
+      console.warn('채팅 히스토리 로딩 실패(무시하고 진행):', e);
+    }
 
+    // 4) 소켓 연결 + 타이머 시작
     connect();
     startTimer();
   } catch (error) {
-    console.error('채팅방 정보를 불러오거나 사용자 정보를 가져오는 데 실패했습니다:', error);
+    console.error('채팅방 정보를 불러오는 데 실패했습니다:', error);
     const errorMessage = error.response?.data?.message || '채팅방 정보를 불러오는 데 실패했습니다.';
     alert(errorMessage);
     router.push('/');
-  }
-};
-
-const cleanup = () => {
-  if (stompClient) {
-    stompClient.disconnect();
-    stompClient = null;
-  }
-  if (state.timer.intervalId) {
-    clearInterval(state.timer.intervalId);
-    state.timer.intervalId = null;
   }
 };
 
@@ -159,7 +185,6 @@ onMounted(() => {
 
 onBeforeRouteUpdate(async (to, from) => {
   if (to.params.roomId !== from.params.roomId) {
-    cleanup();
     await initializeRoom(to.params.roomId);
   }
 });
@@ -171,9 +196,12 @@ onBeforeUnmount(() => {
 const startTimer = () => {
   state.timer.intervalId = setInterval(async () => {
     state.timer.elapsedSeconds++;
+
     if (state.timer.elapsedSeconds >= state.timer.durationSeconds) {
       clearInterval(state.timer.intervalId);
-      
+      state.timer.intervalId = null;
+
+      // 채팅 종료 시 AI 요약 생성 시도(있으면 실행, 실패해도 종료는 진행)
       try {
         await api.post(`/api/chat-summary/${state.roomId}`);
         alert('채팅이 종료되어 AI 요약본을 생성합니다.');
@@ -181,7 +209,7 @@ const startTimer = () => {
         console.error('AI 요약 생성에 실패했습니다:', error);
         alert('AI 요약 생성에 실패했습니다.');
       }
-      
+
       router.go(-1);
     }
   }, 1000);
@@ -191,23 +219,29 @@ const connect = () => {
   const socket = new SockJS('http://localhost:8080/ws-stomp');
   stompClient = Stomp.over(socket);
 
-  stompClient.connect({}, (frame) => {
-    console.log('Connected: ' + frame);
-    stompClient.subscribe(`/sub/chat/room/${state.roomId}`, (message) => {
-      const receivedMsg = JSON.parse(message.body);
-      state.messages.push({
-        author: receivedMsg.sender,
-        text: receivedMsg.message,
-        type: receivedMsg.type || 'text'
+  stompClient.connect(
+    {},
+    (frame) => {
+      console.log('Connected: ' + frame);
+
+      stompClient.subscribe(`/sub/chat/room/${state.roomId}`, (message) => {
+        const receivedMsg = JSON.parse(message.body);
+        state.messages.push({
+          author: receivedMsg.sender,
+          text: receivedMsg.message,
+          type: receivedMsg.type || 'text',
+        });
+        scrollToBottom();
       });
-      scrollToBottom();
-    });
-    sendSystemMessage('ENTER');
-  }, (error) => {
-    console.error('Connection error:', error);
-    alert('서버 연결에 실패했습니다. 이전 페이지로 돌아갑니다.');
-    router.go(-1);
-  });
+
+      sendSystemMessage('ENTER');
+    },
+    (error) => {
+      console.error('Connection error:', error);
+      alert('서버 연결에 실패했습니다. 이전 페이지로 돌아갑니다.');
+      router.go(-1);
+    }
+  );
 };
 
 const sendMessage = () => {
@@ -216,12 +250,13 @@ const sendMessage = () => {
       roomId: state.roomId,
       sender: state.nickname,
       message: state.newMessage,
-      type: state.isIdeaMode ? 'idea' : 'text'
+      type: state.isIdeaMode ? 'idea' : 'text',
     };
-    stompClient.send("/pub/chat/message", {}, JSON.stringify(chatMessage));
+
+    stompClient.send('/pub/chat/message', {}, JSON.stringify(chatMessage));
     state.newMessage = '';
 
-    // 아이디어 모드였다면, 메시지 전송 후 일반 모드로 복귀
+    // 아이디어 모드였다면 메시지 전송 후 일반 모드로 복귀
     if (state.isIdeaMode) {
       state.isIdeaMode = false;
     }
@@ -230,13 +265,21 @@ const sendMessage = () => {
 
 const sendSystemMessage = (type) => {
   if (stompClient) {
-    const message = type === 'ENTER' ? `${state.nickname}님이 입장하셨습니다.` : `${state.nickname}님이 퇴장하셨습니다.`;
-    stompClient.send("/pub/chat/message", {}, JSON.stringify({
-      roomId: state.roomId,
-      sender: state.nickname,
-      message: message,
-      type: type
-    }));
+    const message =
+      type === 'ENTER'
+        ? `${state.nickname}님이 입장하셨습니다.`
+        : `${state.nickname}님이 퇴장하셨습니다.`;
+
+    stompClient.send(
+      '/pub/chat/message',
+      {},
+      JSON.stringify({
+        roomId: state.roomId,
+        sender: state.nickname,
+        message: message,
+        type: type,
+      })
+    );
   }
 };
 
@@ -260,14 +303,6 @@ const goBack = () => {
     cleanup();
     router.push('/');
   }
-};
-
-const scrollToBottom = () => {
-  nextTick(() => {
-    if (messagesContainer.value) {
-      messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
-    }
-  });
 };
 </script>
 
@@ -366,9 +401,9 @@ const scrollToBottom = () => {
   margin: 0; /* h2의 기본 마진 제거 */
   color: #343a40;
 }
-.back-button { 
-  background-color: #e74c3c; 
-  color: white; 
+.back-button {
+  background-color: #e74c3c;
+  color: white;
   border: none;
   padding: 8px 16px;
   border-radius: 6px;
@@ -398,13 +433,14 @@ const scrollToBottom = () => {
   color: #555;
 }
 
-
 .message-wrapper {
   display: flex;
   gap: 0.75rem;
   max-width: 650px;
 }
-.message-wrapper.remote { align-self: flex-start; }
+.message-wrapper.remote {
+  align-self: flex-start;
+}
 .message-wrapper.owner {
   align-self: flex-end;
   flex-direction: row-reverse;
@@ -414,14 +450,18 @@ const scrollToBottom = () => {
   display: flex;
   flex-direction: column;
 }
-.owner .message-content { align-items: flex-end; }
+.owner .message-content {
+  align-items: flex-end;
+}
 
 .message-body {
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
 }
-.owner .message-body { flex-direction: row-reverse; }
+.owner .message-body {
+  flex-direction: row-reverse;
+}
 
 .author {
   font-weight: 500;
@@ -452,8 +492,8 @@ const scrollToBottom = () => {
   border: none;
   border-top-right-radius: 8px;
 }
-.remote .message { 
-  border-top-left-radius: 8px; 
+.remote .message {
+  border-top-left-radius: 8px;
   background-color: white;
   color: #333; /* 상대방 글씨가 안보여서 추가 */
 }
@@ -479,7 +519,8 @@ const scrollToBottom = () => {
   gap: 0.75rem;
 }
 
-.idea-button, .send-button {
+.idea-button,
+.send-button {
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -494,7 +535,8 @@ const scrollToBottom = () => {
   cursor: pointer;
   transition: all 0.2s ease;
 }
-.idea-button:hover, .send-button:hover {
+.idea-button:hover,
+.send-button:hover {
   background-color: #e9ecef;
 }
 .idea-button.active {
@@ -502,9 +544,8 @@ const scrollToBottom = () => {
   color: white;
 }
 .idea-button.active:hover {
-    background-color: #8a48a3;
+  background-color: #8a48a3;
 }
-
 
 .chat-input textarea {
   flex-grow: 1;
@@ -518,18 +559,20 @@ const scrollToBottom = () => {
   /* Hide scrollbar */
   overflow-y: auto;
   scrollbar-width: none; /* For Firefox */
-  -ms-overflow-style: none;  /* For IE/Edge */
+  -ms-overflow-style: none; /* For IE/Edge */
 }
 .chat-input textarea::-webkit-scrollbar {
   display: none; /* For Chrome, Safari, etc. */
 }
-.chat-input textarea:focus { border-color: #42b983; }
+.chat-input textarea:focus {
+  border-color: #42b983;
+}
 
 .send-button {
   background-color: #42b983;
   color: white;
 }
 .send-button:hover {
-    background-color: #38a873;
+  background-color: #38a873;
 }
 </style>
