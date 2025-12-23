@@ -32,7 +32,7 @@
       <!-- 에러 상태 -->
       <div v-else-if="error" class="error-state">
         <p>{{ error }}</p>
-        <button @click="fetchGroups">다시 시도</button>
+        <button @click="fetchAndProcessGroups">다시 시도</button>
       </div>
 
       <!-- 그룹 목록 -->
@@ -198,30 +198,37 @@ const showJoinModal = ref(false);
 const joining = ref(false);
 const joinCode = ref('');
 
-let intervalId = null;
+// 요약 생성 초기 요청을 보낸 그룹을 추적 (중복 방지)
+const initialTriggerDebounce = ref(new Set());
+let fastPollId = null;
+let slowPollId = null;
 
 onMounted(async () => {
   try {
     const user = await me();
     userName.value = user.name;
 
-    // 사용자 정보 로드 성공 후 그룹 목록 조회
-    await fetchGroups();
+    // 초기 데이터 로드 및 처리
+    await fetchAndProcessGroups(true);
 
-    // 10초마다 그룹 목록 새로고침
-    intervalId = setInterval(() => fetchGroups(false), 10000);
+    // 10초마다 그룹 목록 업데이트 및 신규 완료건 처리
+    fastPollId = setInterval(() => fetchAndProcessGroups(false), 10000);
+
+    // 60초마다 생성 과정에 멈춘 요약 재시도
+    slowPollId = setInterval(retryStuckSummaries, 60000);
+
   } catch (err) {
     console.error('인증 실패 또는 사용자 정보 불러오기 실패:', err);
-    if (intervalId) clearInterval(intervalId); // 에러 발생 시 인터벌 정리
+    if (fastPollId) clearInterval(fastPollId);
+    if (slowPollId) clearInterval(slowPollId);
     alert('인증이 만료되었습니다. 다시 로그인해주세요.');
     router.push('/login');
   }
 });
 
 onUnmounted(() => {
-  if (intervalId) {
-    clearInterval(intervalId);
-  }
+  clearInterval(fastPollId);
+  clearInterval(slowPollId);
 });
 
 // stateType 별 그룹 필터링
@@ -230,10 +237,12 @@ const progressGroups = computed(() => groups.value.filter((g) => g.stateType ===
 const doneGroups = computed(() => groups.value.filter((g) => g.stateType === 'DONE'));
 
 /**
- * 그룹 목록 API 호출
- * @param {boolean} showLoading 로딩 상태를 표시할지 여부
+ * (10초 주기) 그룹 목록을 가져와 처리합니다.
+ * - 전체 그룹 상태를 최신화합니다.
+ * - 토론이 방금 종료된 그룹에 대해 초기 요약 생성을 요청합니다.
+ * @param {boolean} showLoading 로딩 상태 표시 여부
  */
-async function fetchGroups(showLoading = true) {
+async function fetchAndProcessGroups(showLoading = true) {
   if (showLoading) {
     loading.value = true;
   }
@@ -242,16 +251,82 @@ async function fetchGroups(showLoading = true) {
   try {
     const response = await api.get('/group');
     groups.value = response.data.data || [];
+    const now = new Date();
+
+    // 요약이 생성된 그룹은 디바운스 Set에서 제거
+    for (const group of groups.value) {
+        if ((group.productId !== null && group.productId !== undefined) && initialTriggerDebounce.value.has(group.id)) {
+            console.log(`[10초 폴링] 그룹 ${group.id}의 요약이 확인되어 추적을 중지합니다.`);
+            initialTriggerDebounce.value.delete(group.id);
+        }
+    }
+
+    // 토론이 방금 종료된 'PROGRESS' 그룹에 대해 초기 요약 생성 요청
+    for (const group of progressGroups.value) {
+      if (initialTriggerDebounce.value.has(group.id)) {
+        continue;
+      }
+      const endChattingTime = new Date(group.endChattingTime);
+      if (endChattingTime <= now && (group.productId === null || group.productId === undefined)) {
+        initialTriggerDebounce.value.add(group.id);
+        console.log(`[10초 폴링] 그룹 ${group.id}의 토론이 종료되어 요약 생성을 시작합니다.`);
+        api.post(`/api/chat-summary/${group.id}`).catch(err => {
+          console.error(`[10초 폴링] 그룹 ${group.id}의 요약 생성 요청 실패:`, err);
+          initialTriggerDebounce.value.delete(group.id); // 다음 폴링에서 재시도 허용
+        });
+      }
+    }
   } catch (err) {
-    console.error('그룹 목록 조회 실패:', err);
-    // 백그라운드 새로고침 시에는 에러 메시지를 표시하지 않을 수 있습니다.
     if (showLoading) {
       error.value = '채팅방 목록을 불러오는 데 실패했습니다.';
     }
+    console.error('10초 폴링 중 오류 발생:', err);
   } finally {
     if (showLoading) {
       loading.value = false;
     }
+  }
+}
+
+/**
+ * (60초 주기) 'DONE' 상태이지만 요약 생성이 멈춘 것으로 보이는 그룹에 대해 재시도를 요청합니다.
+ */
+function retryStuckSummaries() {
+  console.log('[60초 폴링] 멈춰있는 요약 생성이 있는지 확인합니다...');
+
+  const doneGroupsSnapshot = doneGroups.value; // 일관된 로깅을 위해 스냅샷 사용
+  console.log(`[60초 폴링] 현재 '완료' 상태인 그룹 수: ${doneGroupsSnapshot.length}`);
+
+  if (doneGroupsSnapshot.length === 0) {
+    console.log("[60초 폴링] 확인할 '완료' 상태의 그룹이 없습니다.");
+    return;
+  }
+
+  let foundStuck = false;
+  for (const group of doneGroupsSnapshot) {
+    const hasProduct = group.productId !== null && group.productId !== undefined;
+    // 디버깅을 위해 각 '완료' 그룹의 상태를 로그로 남깁니다.
+    console.log(`[60초 폴링] 확인 중인 그룹 ID: ${group.id}, ProductID 有: ${hasProduct}, 요청 진행중: ${initialTriggerDebounce.value.has(group.id)}`);
+
+    if (!hasProduct && !initialTriggerDebounce.value.has(group.id)) {
+      foundStuck = true;
+      console.log(`[60초 폴링] 그룹 ${group.id}이(가) '완료' 상태이지만 결과가 없어 재시도합니다. API 요청 전송...`);
+      
+      initialTriggerDebounce.value.add(group.id);
+
+      api.post(`/api/chat-summary/${group.id}`)
+        .then(response => {
+            console.log(`[60초 폴링] 그룹 ${group.id} 재시도 요청 성공:`, response.status, response.data);
+        })
+        .catch(err => {
+            console.error(`[60초 폴링] 그룹 ${group.id} 재시도 실패:`, err.response?.status, err.response?.data);
+            initialTriggerDebounce.value.delete(group.id);
+        });
+    }
+  }
+
+  if (!foundStuck) {
+    console.log("[60초 폴링] 재시도가 필요한 그룹을 찾지 못했습니다.");
   }
 }
 
@@ -326,7 +401,7 @@ async function handleCreateTeam() {
     console.log('채팅방 생성 성공:', response.data);
     alert('채팅방이 생성되었습니다!');
     closeCreateModal();
-    fetchGroups();
+    await fetchAndProcessGroups(true);
   } catch (err) {
     console.error('채팅방 생성 실패:', err);
     alert('채팅방 생성에 실패했습니다.');
@@ -371,7 +446,7 @@ async function handleJoinTeam() {
     console.log('채팅방 참가 성공:', response.data);
     alert('채팅방에 참가했습니다!');
     closeJoinModal();
-    fetchGroups();
+    await fetchAndProcessGroups(true);
   } catch (err) {
     if (err.response) {
       if (err.response.status === 409) {
