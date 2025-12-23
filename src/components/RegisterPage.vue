@@ -52,13 +52,7 @@ async function handleRegister() {
     alert('회원가입 성공! 로그인 페이지로 이동합니다.');
     router.push('/login');
   } catch (err) {
-    console.error('회원가입 에러:', err);
-    let errorMessage = err.response?.data?.message || '입력값을 확인해주세요.';
-    if (errorMessage === '서버 내부 오류가 발생했습니다.') {
-      errorMessage = '이메일 중복입니다.';
-    } else if (errorMessage === '입력값 검증에 실패했습니다.') {
-      errorMessage = '비밀번호 8자리 이상 입력해주세요.';
-    }
+    const errorMessage = err.response?.data?.message || '입력값을 확인해주세요.';
     alert(`회원가입 실패: ${errorMessage}`);
   } finally {
     loading.value = false;
