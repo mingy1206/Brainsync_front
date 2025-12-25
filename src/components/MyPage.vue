@@ -24,28 +24,9 @@
         <div class="profile-info">
           <p><strong>이름:</strong> {{ user.name }}</p>
           <p><strong>이메일:</strong> {{ user.email }}</p>
-          <p><strong>회원가입일:</strong> {{ formatDate(user.createdAt) }}</p>
         </div>
         <div class="profile-actions">
           <button class="edit-btn" @click="goToEdit">회원정보 수정</button>
-        </div>
-        <!-- 비밀번호 확인 모달 -->
-        <div v-if="showConfirm" class="confirm-overlay">
-          <div class="confirm-box">
-            <h3>비밀번호 확인</h3>
-            <p>회원정보를 수정하려면 비밀번호를 한 번 더 입력해주세요.</p>
-            <input
-              type="password"
-              v-model="confirmPassword"
-              placeholder="비밀번호"
-            />
-            <div class="confirm-actions">
-              <button @click="cancelConfirm" class="cancel-btn">취소</button>
-              <button @click="verifyAndGo" :disabled="verifying" class="submit-btn">
-                {{ verifying ? '확인 중...' : '확인' }}
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </main>
@@ -56,13 +37,10 @@
 import { ref, onMounted } from 'vue';
 import api from '../api/axios';
 import { useRouter } from 'vue-router';
-import { logout, login } from '../api/auth';
+import { logout } from '../api/auth';
 
 const user = ref(null);
 const router = useRouter();
-const showConfirm = ref(false);
-const confirmPassword = ref('');
-const verifying = ref(false);
 
 onMounted(async () => {
   const response = await api.get('/api/user/me');
@@ -71,44 +49,7 @@ onMounted(async () => {
 });
 
 function goToEdit() {
-  // 모달을 띄워 비밀번호 확인 후 이동
-  showConfirm.value = true;
-}
-
-function cancelConfirm() {
-  showConfirm.value = false;
-  confirmPassword.value = '';
-}
-
-function formatDate(dateString) {
-  const date = new Date(dateString);
-  if (isNaN(date)) return '날짜 정보 없음';
-  return date.toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  });
-}
-
-async function verifyAndGo() {
-  if (!confirmPassword.value) {
-    alert('비밀번호를 입력해주세요.');
-    return;
-  }
-
-  verifying.value = true;
-  try {
-    // 로그인 API로 재인증 시도 (email + password)
-    await login(user.value.email, confirmPassword.value);
-    // 성공하면 수정 페이지로 이동
-    router.push('/mypage/edit');
-  } catch (err) {
-    alert('비밀번호 확인에 실패했습니다. 다시 시도해주세요.');
-  } finally {
-    verifying.value = false;
-    showConfirm.value = false;
-    confirmPassword.value = '';
-  }
+  router.push('/mypage/edit');
 }
 
 // 메인 페이지로 이동 함수
@@ -243,38 +184,5 @@ async function handleLogout() {
 
 .edit-btn:hover {
   background: var(--color-primary-dark, #3aa876);
-}
-
-/* 비밀번호 확인 모달 스타일 */
-.confirm-overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0,0,0,0.4);
-  z-index: 1000;
-}
-.confirm-box {
-  background: white;
-  padding: 1.5rem;
-  border-radius: 8px;
-  width: 320px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.2);
-}
-.confirm-box h3 {
-  margin: 0 0 0.5rem 0;
-}
-.confirm-box input {
-  width: 100%;
-  padding: 0.6rem;
-  margin: 0.5rem 0 1rem 0;
-  border: 1px solid var(--color-border, #e0e0e0);
-  border-radius: 6px;
-}
-.confirm-actions {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
 }
 </style>
