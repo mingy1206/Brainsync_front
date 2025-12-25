@@ -31,20 +31,6 @@
             required
           />
         </div>
-        <div class="form-group">
-          <label>비밀번호</label>
-          <div v-if="!passwordEnabled" class="password-row">
-            <input type="password" value="********" disabled />
-            <button type="button" class="change-pass-btn" @click="enablePasswordChange">비밀번호 변경</button>
-          </div>
-          <div v-else class="password-change">
-            <input v-model="newPassword" type="password" placeholder="새 비밀번호 (8자 이상)" />
-            <input v-model="newPasswordConfirm" type="password" placeholder="새 비밀번호 확인" />
-            <div class="password-actions">
-              <button type="button" class="cancel-btn" @click="cancelPasswordChange">취소</button>
-            </div>
-          </div>
-        </div>
         <div class="form-actions">
           <button type="button" class="cancel-btn" @click="goBack">취소</button>
           <button type="submit" class="submit-btn" :disabled="updating">
@@ -66,19 +52,6 @@ const originalName = ref(''); // 헤더 표시용 (변경 전 이름)
 const editName = ref('');     // 입력 폼용
 const updating = ref(false);
 const router = useRouter();
-const passwordEnabled = ref(false);
-const newPassword = ref('');
-const newPasswordConfirm = ref('');
-
-function enablePasswordChange() {
-  passwordEnabled.value = true;
-}
-
-function cancelPasswordChange() {
-  passwordEnabled.value = false;
-  newPassword.value = '';
-  newPasswordConfirm.value = '';
-}
 
 onMounted(async () => {
   const response = await api.get('/api/user/me');
@@ -92,26 +65,10 @@ async function updateProfile() {
     return;
   }
 
-  if (passwordEnabled.value) {
-    if (!newPassword.value || newPassword.value.length < 8) {
-      alert('새 비밀번호는 8자 이상이어야 합니다.');
-      return;
-    }
-    if (newPassword.value !== newPasswordConfirm.value) {
-      alert('새 비밀번호와 확인이 일치하지 않습니다.');
-      return;
-    }
-  }
-
   updating.value = true;
 
   try {
-    const payload = { name: editName.value.trim() };
-    if (passwordEnabled.value) {
-      payload.password = newPassword.value;
-    }
-
-    await api.post('/api/user/update', payload);
+    await api.post('/api/user/update', { name: editName.value.trim() });
     alert('회원정보가 수정되었습니다.');
     router.push('/mypage');
   } catch (err) {
@@ -294,30 +251,5 @@ async function handleLogout() {
 .submit-btn:disabled {
   background: var(--color-border, #ccc);
   cursor: not-allowed;
-}
-
-/* 비밀번호 변경 UI 스타일 */
-.password-row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-.password-row input {
-  flex: 1;
-}
-.change-pass-btn {
-  padding: 0.5rem 0.75rem;
-  background: var(--color-primary, #42b883);
-  color: white;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.password-change input {
-  margin-bottom: 0.5rem;
-}
-.password-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>
