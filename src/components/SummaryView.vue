@@ -77,14 +77,34 @@ onMounted(async () => {
   }
 });
 
-const copySummary = async () => {
+const copySummary = () => {
+  const textToCopy = summaryText.value;
+  if (!textToCopy) return;
+
+  // Create a temporary textarea element
+  const textarea = document.createElement('textarea');
+  textarea.value = textToCopy;
+
+  // Make it invisible and append it to the body
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+
   try {
-    await navigator.clipboard.writeText(summaryText.value);
+    // Select the text and execute the copy command
+    textarea.select();
+    document.execCommand('copy');
+    
+    // Provide user feedback
     copyButtonText.value = '복사 완료!';
     setTimeout(() => (copyButtonText.value = '복사하기'), 2000);
   } catch (err) {
-    console.error('Failed to copy:', err);
+    console.error('Failed to copy using execCommand:', err);
     alert('내용 복사에 실패했습니다.');
+  } finally {
+    // Clean up and remove the temporary element
+    document.body.removeChild(textarea);
   }
 };
 

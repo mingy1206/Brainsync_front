@@ -221,7 +221,7 @@ const startTimer = () => {
 };
 
 const connect = () => {
-  const socket = new SockJS('http://localhost:8080/ws-stomp');
+  const socket = new SockJS('http://34.64.186.113:8080/ws-stomp');
   stompClient = Stomp.over(socket);
 
   stompClient.connect(

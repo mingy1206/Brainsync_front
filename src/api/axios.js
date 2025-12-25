@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { logout } from './auth'; // Assuming logout clears tokens and redirects
 
-const API_BASE_URL = 'http://localhost:8080';
+const API_BASE_URL = 'http://34.64.186.113:8080';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
