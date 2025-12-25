@@ -16,6 +16,7 @@
           <div class="form-group">
             <label for="password">비밀번호</label>
             <input id="password" v-model="password" type="password" required />
+            <small>비밀번호는 8자 이상이어야 합니다.</small>
           </div>
           <button type="submit" class="submit-btn" :disabled="loading">
             {{ loading ? '가입 중...' : '회원가입' }}
@@ -51,7 +52,8 @@ async function handleRegister() {
     alert('회원가입 성공! 로그인 페이지로 이동합니다.');
     router.push('/login');
   } catch (err) {
-    alert('회원가입 실패: 입력값을 확인해주세요.');
+    const errorMessage = err.response?.data?.message || '입력값을 확인해주세요.';
+    alert(`회원가입 실패: ${errorMessage}`);
   } finally {
     loading.value = false;
   }
@@ -106,6 +108,11 @@ async function handleRegister() {
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--color-heading, #333);
+}
+
+.form-group small {
+  font-size: 0.8rem;
+  color: var(--color-text, #666);
 }
 
 .form-group input {

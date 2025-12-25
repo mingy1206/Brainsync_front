@@ -69,26 +69,13 @@ function formatDate(dateString) {
 /**
  * 초대 코드를 클립보드에 복사
  */
-function copyEntryCode() {
-  const textToCopy = props.group.entryCode;
-  if (!textToCopy) return;
-
-  const textarea = document.createElement('textarea');
-  textarea.value = textToCopy;
-  textarea.style.position = 'fixed';
-  textarea.style.top = '-9999px';
-  textarea.style.left = '-9999px';
-  document.body.appendChild(textarea);
-
+async function copyEntryCode() {
   try {
-    textarea.select();
-    document.execCommand('copy');
+    await navigator.clipboard.writeText(props.group.entryCode);
     alert('초대 코드가 복사되었습니다!');
   } catch (err) {
     console.error('복사 실패:', err);
     alert('복사에 실패했습니다.');
-  } finally {
-    document.body.removeChild(textarea);
   }
 }
 </script>
